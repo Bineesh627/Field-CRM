@@ -12,6 +12,7 @@ import { JobDetail } from '../features/job-detail.js';
 import { JobList } from '../features/jobs.js';
 import { LeadDetail, LeadList } from '../features/leads.js';
 import { MapView } from '../features/map.js';
+import { AttendancePage, LeavePage, ShiftsPage } from '../features/workforce.js';
 import { Settings } from '../features/settings.js';
 import { Roles, StaffList } from '../features/staff.js';
 import { JobTypeList, WorkflowEditor, WorkflowList } from '../features/workflows.js';
@@ -35,6 +36,7 @@ const NAV: Array<{ to: string; label: MessageKey; permission?: Permission }> = [
   { to: '/dispatch', label: 'nav.dispatch', permission: 'job.assign' },
   { to: '/calendar', label: 'nav.calendar', permission: 'job.view' },
   { to: '/map', label: 'nav.map', permission: 'job.view' },
+  { to: '/team/leave', label: 'nav.team', permission: 'staff.leave.request' },
   { to: '/workflows', label: 'nav.workflows', permission: 'template.manage' },
   { to: '/staff', label: 'nav.staff', permission: 'user.view' },
   { to: '/settings', label: 'nav.settings', permission: 'settings.manage' },
@@ -53,6 +55,9 @@ const SCREENS: Screen[] = [
   { path: '/dispatch', permission: 'job.assign', element: <Dispatch /> },
   { path: '/calendar', permission: 'job.view', element: <Calendar /> },
   { path: '/map', permission: 'job.view', element: <MapView /> },
+  { path: '/team/leave', permission: 'staff.leave.request', element: <LeavePage /> },
+  { path: '/team/shifts', permission: 'schedule.view', element: <ShiftsPage /> },
+  { path: '/team/attendance', permission: 'staff.attendance.record', element: <AttendancePage /> },
   { path: '/workflows', permission: 'template.manage', element: <WorkflowList /> },
   { path: '/workflows/:id', permission: 'template.manage', element: <WorkflowEditor /> },
   { path: '/job-types', permission: 'template.manage', element: <JobTypeList /> },

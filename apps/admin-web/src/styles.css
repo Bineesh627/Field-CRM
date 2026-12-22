@@ -118,6 +118,9 @@ dialog::backdrop { background: rgb(10 20 40 / 0.5); }
 .track { position: relative; min-height: 4.2rem; }
 .tick { position: absolute; inset-block: 0; border-inline-start: 1px solid var(--line); padding-inline-start: 0.2rem; font-size: 0.75rem; color: var(--muted); }
 .booking { position: absolute; inset-block: 0.3rem; overflow: hidden; border: 1px solid var(--brand); background: var(--brand-soft); border-radius: 6px; padding: 0.2rem; font: inherit; font-size: 0.72rem; text-align: start; cursor: pointer; color: inherit; }
+.away { position: absolute; inset-block: 0; background: var(--line); opacity: 0.7; }
+.away.leave { background: var(--warn-soft); opacity: 1; }
+.away-note { color: var(--warn); }
 .booking.done { background: var(--ok-soft); border-color: var(--ok); }
 .booking.exception { background: var(--danger-soft); border-color: var(--danger); }
 .booking span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

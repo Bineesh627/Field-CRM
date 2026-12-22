@@ -36,8 +36,8 @@ const open = (tenant: string | null, path = '/') =>
     </MemoryRouter>,
   );
 
-const EVERYONE = ['Dashboard', 'Customers', 'Equipment', 'Jobs', 'Calendar', 'Map'];
-const OFFICE = ['Dashboard', 'Leads', 'Customers', 'Equipment', 'Jobs', 'Dispatch', 'Calendar', 'Map', 'Staff and roles'];
+const EVERYONE = ['Dashboard', 'Customers', 'Equipment', 'Jobs', 'Calendar', 'Map', 'Team schedule'];
+const OFFICE = ['Dashboard', 'Leads', 'Customers', 'Equipment', 'Jobs', 'Dispatch', 'Calendar', 'Map', 'Team schedule', 'Staff and roles'];
 
 afterEach(() => {
   cleanup();
@@ -58,7 +58,7 @@ describe('admin app', () => {
   });
 
   it.each([
-    ['tenant_admin', [...OFFICE.slice(0, 8), 'Configuration', 'Staff and roles', 'Settings', 'Audit history']],
+    ['tenant_admin', [...OFFICE.slice(0, 9), 'Configuration', 'Staff and roles', 'Settings', 'Audit history']],
     ['supervisor', [...OFFICE, 'Audit history']],
     ['dispatcher', OFFICE],
     ['field_worker', EVERYONE],

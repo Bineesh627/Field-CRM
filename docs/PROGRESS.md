@@ -7,8 +7,8 @@ Last updated: 2026-12-22
 **Phase 2 (core operations API) is complete**, accepted by the product owner on 2026-12-22.
 
 **Phase 3 (admin web app): the screens are built and tested; the phase is not complete.** Shifts,
-leave, attendance and availability (P3-03, P3-04) are not built, so the exit criterion "approved
-leave refuses assignment" is not met. Committed on branch `phase-3`; not pushed or merged, not run in CI,
+leave, attendance and availability are built, and approved leave refuses assignment. The map
+provider, route suggestions, the Arabic review, CI and acceptance are still open. Committed on branch `phase-3`; not pushed or merged, not run in CI,
 not yet accepted.
 
 ## Phases
@@ -18,7 +18,7 @@ not yet accepted.
 | Architecture review and planning | Done |
 | 1. Foundation and security | Complete (confirmed by the product owner) |
 | 2. CRM and field operations API | Complete (accepted by the product owner) |
-| 3. Admin dashboard, dispatch and scheduling | In progress: screens done, workforce scheduling not built |
+| 3. Admin dashboard, dispatch and scheduling | In progress: screens and workforce scheduling done; map provider, routes, CI and acceptance open |
 | 4. Field worker app | Not started |
 | 5. Customer portal | Not started |
 | 6. Commercial operations | Not started |
@@ -99,19 +99,19 @@ the company's time zone. Menus and buttons follow the user's permissions; the AP
 Server additions, all reads: `GET /api/v1/dashboard`; sorting on the job, customer, lead and
 equipment lists; job list search and filters, with bookings and, for callers who may see all
 customers, customer name and site; audit log filters; company time zone, locale and currency on
-`GET /api/v1/me`. No migration was added.
+`GET /api/v1/me`. No migration was added for those. Scheduling later added migration `009_workforce.sql`.
 
 ### Verification of Phase 3 (2026-12-22, local machine)
 
 | Check | Result |
 | --- | --- |
 | Lint, typecheck, build | Pass |
-| Unit, web, integration and security tests | 226 of 226 pass |
-| Browser journeys (`npm run test:e2e`, Edge) | 8 of 8 pass |
+| Unit, web, integration and security tests | 230 of 230 pass |
+| Browser journeys (`npm run test:e2e`, Edge) | 10 of 10 pass |
 | Docker images `api` and `web` | Build |
 | Dependency audit (`npm audit --audit-level=high`) | No vulnerabilities |
 | Secret scan of the changes | Pattern search finds none; gitleaks runs only in CI |
-| Development database, compared before and after a full run | Unchanged: migration 006, same row counts |
+| Development database | Not touched; still at migration 006, so migration 009 is not applied to it |
 | CI on GitHub | **Not run.** The workflow now also runs the browser journeys |
 | Running development stack | **Not updated** |
 
@@ -127,14 +127,11 @@ Task numbers are from [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).
 | Task | Still to do |
 | --- | --- |
 | P3-02 | A native speaker reviews the Arabic, using [ARABIC_REVIEW.csv](ARABIC_REVIEW.csv) |
-| P3-03 | Screens for shifts, leave and attendance (the API is done) |
-| P3-07 | Availability on the dispatch board and calendar, which depends on P3-04 |
 | P3-08 | Base map (PO-34) and advisory route suggestions |
 | P3-10 | The phase gate: cannot pass until the items above are done, then CI and your acceptance |
 
 ### Not built or limited
 
-- **No shifts, leave, attendance or availability.** Needs PO-32 and new permissions.
 - **A dispatcher cannot move or cancel a job** (rule 1 below), so their day ends at booking and
   raising exceptions.
 - **No base map.** No provider is chosen (PO-34): sites are plotted by position only. No live
@@ -187,6 +184,7 @@ Each has a working behaviour today. Changing one is a change request.
 
 ## Known issues
 
+- Booking an unscheduled job sets its time first, so a refused booking leaves the job scheduled.
 - Reopening a finished job does not check its old booking against leave approved since.
 - The medium and low findings of the Phase 2 audit are still open.
 - Tests and browser journeys use database 15 of the same Redis server as development, and leave
@@ -228,3 +226,4 @@ Each has a working behaviour today. Changing one is a change request.
 | 2026-12-22 | P3-02 names | Audit actions, record types and permissions are translated. Native-speaker review still open. One intermittent security test made exact |
 | 2026-12-22 | P3-09 Dashboard figures | Today, overdue, completed this week, exceptions and follow-ups checked against seeded records |
 | 2026-12-22 | P3-03 Workforce API, P3-04 availability check | Migration 009; bookings and reschedules refuse leave, breaks and off-shift time, also in parallel |
+| 2026-12-22 | P3-03 screens, P3-07 availability | Team schedule screens; the board, booking dialog and calendar show leave and shifts; a journey in both languages |

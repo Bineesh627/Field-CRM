@@ -19,7 +19,7 @@ test.beforeAll(async () => {
   const job = await admin.post<{ id: string }>('/api/v1/jobs', { customerId: customer.id, jobTypeId: types[0]!.id, assetId: asset.id });
   paths = [
     '/', '/leads', `/leads/${lead.id}`, '/customers', `/customers/${customer.id}`, '/assets', `/assets/${asset.id}`,
-    '/jobs', `/jobs/${job.id}`, '/dispatch', '/calendar', '/calendar?view=month', '/map',
+    '/jobs', `/jobs/${job.id}`, '/dispatch', '/calendar', '/calendar?view=month', '/map', '/team/leave', '/team/shifts', '/team/attendance',
     '/workflows', '/workflows/new', `/workflows/${types[0]!.workflowId}`, '/job-types', '/forms', '/forms/new',
     `/forms/${types[0]!.formTemplateId}`, '/staff', '/staff/roles', '/settings', '/settings/tax', '/settings/localization', '/audit',
   ];

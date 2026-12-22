@@ -2,12 +2,17 @@
 import { type Job, resolvePermissions, type UserSummary } from '@core-field/shared-types';
 import { PRIORITIES, type Priority } from '@core-field/validation';
 import { useState } from 'react';
-import { commands, useAssets, useCustomer, useCustomers, useJobTypes, useUsers, useWrite } from '../api/resources.js';
+import { commands, useAssets, useAvailability, useCustomer, useCustomers, useJobTypes, useUsers, useWrite } from '../api/resources.js';
 import { useSession } from '../app/session.js';
 import { useI18n } from '../i18n/index.js';
+import { unavailable } from '../lib/availability.js';
 import { addDays, dayOf, instant, timeOf, today } from '../lib/time.js';
 import { ActionForm, Badge, Dialog, Field, Select, TextArea } from '../ui/index.js';
 import { useDebounced } from '../ui/list-state.js';
+
+export const UNAVAILABLE_TEXT = {
+  leave: 'dispatch.onLeave', break: 'dispatch.break', off: 'dispatch.offShift',
+} as const;
 
 /** Staff, for names and pickers. Only callers with user.view may list them. */
 export function usePeople() {
@@ -207,6 +212,15 @@ export function AssignDialog({ job: opened, replacing, day, onClose }: { job: Jo
     return booked.day ? booked : { day: day ?? today(zone), start: '09:00', end: '10:00' };
   });
 
+  // A warning only: the server decides when the booking is made.
+  const times = instantsOf(slot, zone);
+  const availability = useAvailability(
+    { from: times?.startsAt, to: times?.endsAt }, can('schedule.view') && times !== null);
+  const why = (id: string) => {
+    const reason = times && availability.data ? unavailable(availability.data, id, times.startsAt, times.endsAt, zone) : null;
+    return reason ? ` — ${t(UNAVAILABLE_TEXT[reason])}` : '';
+  };
+
   async function assign() {
     const times = instantsOf(slot, zone)!;
     let { version } = job;
@@ -235,7 +249,7 @@ export function AssignDialog({ job: opened, replacing, day, onClose }: { job: Jo
           value={userId}
           placeholder={t('common.none')}
           onChange={(e) => setUserId(e.target.value)}
-          options={people.assignable.filter((u) => !job.assignments.some((a) => a.userId === u.id)).map((u) => [u.id, u.name])}
+          options={people.assignable.filter((u) => !job.assignments.some((a) => a.userId === u.id)).map((u) => [u.id, `${u.name}${why(u.id)}`])}
         />
         <SlotFields value={slot} onChange={setSlot} required />
       </ActionForm>

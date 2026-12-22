@@ -1,6 +1,6 @@
 /** Every endpoint the screens use. Screens call these; they never build a request themselves. */
 import type {
-  Asset, Attachment, AuditEntry, Customer, CustomerDetail, DashboardSummary, ExtraWork, FormResponse,
+  Asset, Attachment, Attendance, AuditEntry, Availability, Leave, Customer, CustomerDetail, DashboardSummary, ExtraWork, FormResponse,
   FormTemplate, Job, JobEvent, JobType, Lead, LeadTimelineEntry, Page, RoleLabel, TaxRate,
   TenantSettings, UserSummary, Workflow,
 } from '@core-field/shared-types';
@@ -47,6 +47,12 @@ export const useForms = () => useGet<FormTemplate[]>('forms', `${V1}/form-templa
 export const useForm = (id: string | null) => useGet<FormTemplate>('forms', at('form-templates', id));
 export const useIndustryTemplates = () =>
   useGet<Array<{ key: string; name: string }>>('industry-templates', `${V1}/industry-templates`);
+
+export const useAvailability = (params: Params, enabled = true) =>
+  useGet<Availability>('availability', enabled ? withParams(`${V1}/availability`, params) : null);
+export const useLeave = (params: Params) => useGet<Page<Leave>>('leave', withParams(`${V1}/leave`, params));
+export const useAttendance = (params: Params) =>
+  useGet<Page<Attendance>>('attendance', withParams(`${V1}/attendance`, params));
 
 export const useUsers = (enabled: boolean) => useGet<UserSummary[]>('users', enabled ? `${V1}/users` : null);
 export const useRoleLabels = (enabled: boolean) =>
@@ -100,6 +106,14 @@ export const commands = {
   updateAsset: (id: string, body: unknown) => patch(`assets/${id}`, body),
   archiveAsset: (id: string, version: number, archived: boolean) =>
     post(`assets/${id}/${archived ? 'archive' : 'restore'}`, { version }),
+
+  createShift: (body: unknown) => post('shifts', body),
+  updateShift: (id: string, body: unknown) => patch(`shifts/${id}`, body),
+  requestLeave: (body: unknown) => post('leave', body),
+  decideLeave: (id: string, decision: 'approve' | 'reject' | 'cancel', version: number) =>
+    post(`leave/${id}/${decision}`, { version }),
+  checkInOut: (action: 'check-in' | 'check-out') => post(`attendance/${action}`, {}),
+  correctAttendance: (id: string, body: unknown) => patch(`attendance/${id}`, body),
 
   createJob: (body: unknown) => post('jobs', body),
   updateJob: (id: string, body: unknown) => patch(`jobs/${id}`, body),

@@ -1,9 +1,10 @@
 import type { Job } from '@core-field/shared-types';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useJobRange } from '../api/resources.js';
+import { useAvailability, useJobRange } from '../api/resources.js';
 import { useSession } from '../app/session.js';
 import { useI18n } from '../i18n/index.js';
+import { dayAvailability } from '../lib/availability.js';
 import { addDays, addMonths, dayOf, instant, monthGrid, startOfWeek, today } from '../lib/time.js';
 import { Button, Card, Loaded, Ltr, PageHeader, Select } from '../ui/index.js';
 import { JobDialog, usePeople } from './shared.js';
@@ -26,6 +27,29 @@ export function Calendar() {
   const jobs = useJobRange({
     from: instant(days[0]!, '00:00', zone), to: instant(addDays(days.at(-1)!, 1), '00:00', zone), sort: 'startsAt', assignedTo,
   });
+  const availability = useAvailability(
+    {
+      from: instant(days[0]!, '00:00', zone), to: instant(addDays(days.at(-1)!, 1), '00:00', zone),
+      userId: assignedTo,
+    },
+    can('schedule.view'),
+  );
+  /** Who is on leave, and in the week view who has a shift. */
+  const team = (d: string) => {
+    const data = availability.data;
+    if (!data) return null;
+    const names = (ids: string[]) => [...new Set(ids)].map((id) => people.nameOf(id)).join('، ');
+    const away = names(data.leave.map((l) => l.userId).filter((id) => dayAvailability(data, id, d, zone).leave.length));
+    const working = view === 'week'
+      ? names(data.shifts.filter((s) => s.type === 'working' && dayOf(s.startsAt, zone) === d).map((s) => s.userId))
+      : '';
+    return (
+      <>
+        {away && <p className="hint away-note">{t('calendar.away', { names: away })}</p>}
+        {working && <p className="hint">{t('calendar.onShift', { names: working })}</p>}
+      </>
+    );
+  };
   const step = (direction: number) => (view === 'month' ? addMonths(day, direction) : addDays(day, direction * 7));
   const title = view === 'month'
     ? formatDay(day, { month: 'long', year: 'numeric' })
@@ -79,6 +103,7 @@ export function Calendar() {
                             ? formatDay(d, { weekday: 'short', day: 'numeric' })
                             : <Button variant="link" onClick={() => set({ view: 'week', day: d })}>{formatDay(d, { day: 'numeric' })}</Button>}
                         </h3>
+                        {team(d)}
                         {shown.map(entry)}
                         {list.length > shown.length && <Button variant="link" onClick={() => set({ view: 'week', day: d })}>{t('calendar.more', { n: list.length - shown.length })}</Button>}
                         {view === 'week' && !list.length && <p className="hint">{t('calendar.noJobs')}</p>}

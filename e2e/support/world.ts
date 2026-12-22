@@ -108,7 +108,11 @@ export async function createWorkspace(prefix: string): Promise<Workspace> {
 export async function signIn(page: Page, workspace: { url: string }, email: string, language: Language = 'en'): Promise<void> {
   const t = words(language);
   await page.goto(`${workspace.url}/login`);
-  if (language === 'ar') await page.getByRole('button', { name: words('en')('app.language') }).click();
+  // The browser remembers the language, so switch only when it is the other one.
+  await expect(page.getByRole('button', { name: /^(English|العربية)$/ })).toBeVisible();
+  if ((await page.locator('html').getAttribute('lang')) !== language) {
+    await page.getByRole('button', { name: /^(English|العربية)$/ }).click();
+  }
   await page.getByLabel(t('common.email'), { exact: true }).fill(email);
   await page.getByLabel(t('auth.password'), { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: t('auth.signIn'), exact: true }).click();
