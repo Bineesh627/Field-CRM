@@ -44,7 +44,7 @@ PO-01 to PO-12 are Revision 4 §12, in its order. PO-13 is from Revision 3. The 
 | --- | --- | --- | --- |
 | PO-31 | 3 | Languages beyond English and Arabic? Which browsers and phones must work? | Name the minimum iOS and Android versions; iOS storage limits matter offline |
 | PO-32 | 3 | Is a worker with no shift records available? Can a dispatcher override? What happens to existing jobs when leave is approved? | No assumption made |
-| PO-34 | 3 | Map and geocoding provider, and budget | Needed for the dispatch map |
+| PO-34 | 3 | Map and geocoding provider, and budget | Needed for the dispatch map. Decided 2026-12-22 for Phase 3: no provider; position plot and straight-line visit order |
 | PO-06 | 4 | Maximum offline time and local data retention | Key retention must exceed this; 30 days is the current minimum |
 | PO-07 | 4 | GPS: required, optional or off? Consent and retention? | Leave off until decided. `staff_attendance` already has coordinate columns |
 | PO-12 | 4 | PWA only, or a native wrapper later? | PWA now; keep device access behind an interface |

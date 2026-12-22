@@ -7,8 +7,8 @@ Last updated: 2026-12-22
 **Phase 2 (core operations API) is complete**, accepted by the product owner on 2026-12-22.
 
 **Phase 3 (admin web app): the screens are built and tested; the phase is not complete.** Shifts,
-leave, attendance and availability are built, and approved leave refuses assignment. The map
-provider, route suggestions, the Arabic review, CI and acceptance are still open. Committed on branch `phase-3`; not pushed or merged, not run in CI,
+leave, attendance and availability are built, and approved leave refuses assignment. The Arabic
+review, CI and acceptance are still open. Committed on branch `phase-3`; not pushed or merged, not run in CI,
 not yet accepted.
 
 ## Phases
@@ -18,7 +18,7 @@ not yet accepted.
 | Architecture review and planning | Done |
 | 1. Foundation and security | Complete (confirmed by the product owner) |
 | 2. CRM and field operations API | Complete (accepted by the product owner) |
-| 3. Admin dashboard, dispatch and scheduling | In progress: screens and workforce scheduling done; map provider, routes, CI and acceptance open |
+| 3. Admin dashboard, dispatch and scheduling | In progress: screens and workforce scheduling done; Arabic review, CI and acceptance open |
 | 4. Field worker app | Not started |
 | 5. Customer portal | Not started |
 | 6. Commercial operations | Not started |
@@ -106,8 +106,8 @@ customers, customer name and site; audit log filters; company time zone, locale 
 | Check | Result |
 | --- | --- |
 | Lint, typecheck, build | Pass |
-| Unit, web, integration and security tests | 230 of 230 pass |
-| Browser journeys (`npm run test:e2e`, Edge) | 10 of 10 pass |
+| Unit, web, integration and security tests | 234 of 234 pass |
+| Browser journeys (`npm run test:e2e`, Edge) | 11 of 11 pass |
 | Docker images `api` and `web` | Build |
 | Dependency audit (`npm audit --audit-level=high`) | No vulnerabilities |
 | Secret scan of the changes | Pattern search finds none; gitleaks runs only in CI |
@@ -127,15 +127,16 @@ Task numbers are from [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).
 | Task | Still to do |
 | --- | --- |
 | P3-02 | A native speaker reviews the Arabic, using [ARABIC_REVIEW.csv](ARABIC_REVIEW.csv) |
-| P3-08 | Base map (PO-34) and advisory route suggestions |
 | P3-10 | The phase gate: cannot pass until the items above are done, then CI and your acceptance |
 
 ### Not built or limited
 
 - **A dispatcher cannot move or cancel a job** (rule 1 below), so their day ends at booking and
   raising exceptions.
-- **No base map.** No provider is chosen (PO-34): sites are plotted by position only. No live
-  technician positions (PO-07) and no route suggestions.
+- **No base map.** Accepted for Phase 3 (PO-34): sites are plotted by position only, and a paid
+  map service is left for later. No live technician positions (PO-07).
+- The suggested visit order uses straight-line distance. It keeps the first open visit first,
+  ignores appointment times and changes nothing.
 - No screen for CSV import or for uploading attachments.
 - The dispatch board has no drag and drop.
 - The Arabic wording has not been reviewed by a native speaker. What companies type, including the
@@ -201,7 +202,7 @@ Each has a working behaviour today. Changing one is a change request.
 ## Waiting on the product owner
 
 1. Answer the unresolved rules above. The audit asked for rules 1, 3, 6 and 10 before Phase 3.
-   To finish Phase 3, decide PO-32 (shifts and leave), and PO-07 and PO-34 (positions and map).
+   To finish Phase 3: the Arabic review, permission to push for CI, and acceptance.
 2. Confirm or change the defaults built for PO-02, PO-14, PO-15, PO-16, PO-17 and PO-22 ([ARCHITECTURE_DECISIONS.md](ARCHITECTURE_DECISIONS.md), end).
 3. Confirm the folder names `apps/backend` and `apps/admin-web`.
 4. Later technical proposals: ADR-022 to ADR-024 (Phase 4) and ADR-020 (Phase 6).
@@ -226,4 +227,5 @@ Each has a working behaviour today. Changing one is a change request.
 | 2026-12-22 | P3-02 names | Audit actions, record types and permissions are translated. Native-speaker review still open. One intermittent security test made exact |
 | 2026-12-22 | P3-09 Dashboard figures | Today, overdue, completed this week, exceptions and follow-ups checked against seeded records |
 | 2026-12-22 | P3-03 Workforce API, P3-04 availability check | Migration 009; bookings and reschedules refuse leave, breaks and off-shift time, also in parallel |
+| 2026-12-22 | P3-08 Map and visit order | Position plot accepted; advisory straight-line visit order for a chosen technician |
 | 2026-12-22 | P3-03 screens, P3-07 availability | Team schedule screens; the board, booking dialog and calendar show leave and shifts; a journey in both languages |

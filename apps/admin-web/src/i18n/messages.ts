@@ -618,6 +618,11 @@ export const MESSAGES = {
   'dispatch.conflict': ['Conflicts with leave or shifts', 'يتعارض مع الإجازة أو المناوبة'],
   'calendar.onShift': ['On shift: {names}', 'في المناوبة: {names}'],
   'calendar.away': ['On leave: {names}', 'في إجازة: {names}'],
+  'map.suggest': ['Suggested visit order', 'ترتيب زيارات مقترح'],
+  'map.suggestNone': ['The booked order is already the shortest found.', 'الترتيب المحجوز هو الأقصر بالفعل.'],
+  'map.suggestSaving': ['About {then} km in this order, instead of {now} km as booked.', 'نحو {then} كم بهذا الترتيب، بدلًا من {now} كم حسب الحجز.'],
+  'map.suggestBooked': ['booked {time}', 'محجوز {time}'],
+  'map.suggestNote': ['Straight-line distance only, ignoring roads and appointment times. Nothing is changed.', 'مسافة بخط مستقيم فقط، دون مراعاة الطرق أو المواعيد. لا يتغير أي حجز.'],
 } as const satisfies Record<string, readonly [string, string]>;
 
 export type MessageKey = keyof typeof MESSAGES;

@@ -5,6 +5,7 @@ import { useJobRange } from '../api/resources.js';
 import { useSession } from '../app/session.js';
 import { useI18n } from '../i18n/index.js';
 import { addDays, instant, today } from '../lib/time.js';
+import { length, suggestOrder } from '../lib/visit-order.js';
 import { Button, Card, Empty, Field, Loaded, Ltr, PageHeader, Select } from '../ui/index.js';
 import { MapCanvas, type Marker } from './map-canvas.js';
 import { AssignDialog, isOpen, StatusBadge, usePeople } from './shared.js';
@@ -35,6 +36,36 @@ export function MapView() {
         {(page) => <Sites jobs={page.items} technician={assignedTo ? people.nameOf(assignedTo) : null} day={day} />}
       </Loaded>
     </>
+  );
+}
+
+/** Advice only: there is deliberately nothing here that could rebook a visit. */
+function SuggestedOrder({ jobs }: { jobs: Job[] }) {
+  const { t, language } = useI18n();
+  const { formatTime } = useSession();
+  // With fewer than three there is only one order once the first is fixed.
+  if (jobs.length < 3) return null;
+  const booked = jobs.map((job) => ({ job, lat: job.site!.lat!, lng: job.site!.lng! }));
+  const suggested = suggestOrder(booked);
+  const km = (value: number) => new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(value);
+  const saved = length(booked) - length(suggested);
+  return (
+    <Card title={t('map.suggest')}>
+      {saved < 0.1 ? <p>{t('map.suggestNone')}</p> : (
+        <>
+          <p>{t('map.suggestSaving', { now: km(length(booked)), then: km(length(suggested)) })}</p>
+          <ol>
+            {suggested.map(({ job }) => (
+              <li key={job.id}>
+                <Link to={`/jobs/${job.id}`}><Ltr>#{job.number}</Ltr></Link> <bdi>{job.customerName}</bdi>{' '}
+                <span className="hint">{t('map.suggestBooked', { time: formatTime(job.startsAt!) })}</span>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+      <p className="hint">{t('map.suggestNote')}</p>
+    </Card>
   );
 }
 
@@ -74,6 +105,7 @@ function Sites({ jobs, technician, day }: { jobs: Job[]; technician: string | nu
         {technician && <p className="hint">{t('map.routeNote')}</p>}
       </Card>
       <div>
+        {technician && <SuggestedOrder jobs={placed.filter(isOpen)} />}
         <Card title={t('nav.jobs')}>
           {placed.length ? <ul className="plain">{placed.map(row)}</ul> : <Empty>{t('calendar.noJobs')}</Empty>}
         </Card>

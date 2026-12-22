@@ -101,3 +101,35 @@ for (const language of ['en', 'ar'] as const satisfies readonly Language[]) {
     });
   });
 }
+
+test('the map suggests a shorter visit order and changes no booking', async ({ page }) => {
+  const t = words('en');
+  const workspace = await createWorkspace('route');
+  const tech = await workspace.invite('Faisal Tech', ['field_worker']);
+  const admin = await workspace.as(workspace.admin.email);
+  const types = await admin.get<Array<{ id: string }>>('/api/v1/job-types');
+  // Booked west, far east, then back to the middle.
+  for (const [hour, lng] of [[5, 55.0], [7, 55.4], [9, 55.2]] as const) {
+    const customer = await admin.post<{ id: string }>('/api/v1/customers', { name: `Site ${lng}`, lat: 25.1, lng });
+    const job = await admin.post<{ id: string; version: number }>('/api/v1/jobs', {
+      customerId: customer.id, jobTypeId: types[0]!.id,
+      startsAt: `${DAY}T0${hour}:00:00.000Z`, endsAt: `${DAY}T0${hour}:30:00.000Z`,
+    });
+    await admin.post(`/api/v1/jobs/${job.id}/assign`, { version: job.version, userId: tech.id });
+  }
+  const bookings = () => admin.get<{ items: Array<{ version: number; assignments: unknown[] }> }>('/api/v1/jobs?sort=number&order=asc');
+  const before = await bookings();
+
+  const writes: string[] = [];
+  await signIn(page, workspace, workspace.admin.email);
+  page.on('request', (request) => {
+    if (request.method() !== 'GET' && !request.url().includes('/auth/')) writes.push(request.url());
+  });
+  await page.goto(`${workspace.url}/map?day=${DAY}&assignedTo=${tech.id}`);
+  const card = page.getByRole('region', { name: t('map.suggest') });
+  await expect(card.getByRole('listitem')).toHaveText([/Site 55( |$)/, /Site 55\.2/, /Site 55\.4/]);
+  await expect(card.getByText(t('map.suggestNote'))).toBeVisible();
+  await expect(card.getByRole('button')).toHaveCount(0);
+  expect(writes).toEqual([]);
+  expect((await bookings()).items).toEqual(before.items);
+});
