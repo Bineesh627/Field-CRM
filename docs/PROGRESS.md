@@ -27,10 +27,10 @@ tests, stock, tax and invoice totals reconcile with no difference. It is not mer
 development database. **Core Field supplies no tax rates or rules and claims no
 tax, accounting or e-invoicing compliance** for the UAE or India. There is no live payment gateway.
 
-**Phase 7 (WhatsApp and AI): built and tested on this machine; awaiting your acceptance.** In the tests,
+**Phase 7 (WhatsApp and AI): built, pushed and passed CI; awaiting your acceptance.** In the tests,
 replayed webhooks have no further effect, no AI proposal changes anything until a permitted person accepts it, and
 every one is in the audit trail. It has only talked to stand-ins: **no real WhatsApp message has been sent and
-the real AI model has not been asked**, as that needs your Meta app and API key. It has not run on CI yet.
+the real AI model has not been asked**, as that needs your Meta app and API key. It is not merged.
 
 ## Phases
 
@@ -43,7 +43,7 @@ the real AI model has not been asked**, as that needs your Meta app and API key.
 | 4. Field worker app | In progress: built and tested locally; real phones, Arabic review and acceptance open |
 | 5. Customer portal | Complete (approved by the product owner); Arabic review and real-device checks still open |
 | 6. Commercial operations | In progress: built, passed CI; tax details, payment gateway, Arabic review and acceptance open |
-| 7. WhatsApp and AI | In progress: built and tested locally; trial with Meta and the model, Arabic review and acceptance open |
+| 7. WhatsApp and AI | In progress: built, passed CI; trial with Meta and the model, Arabic review and acceptance open |
 
 A phase is marked complete only after its exit criteria pass and you approve it.
 
@@ -448,7 +448,7 @@ The safety rules asked for and how each is kept are in [SECURITY_MODEL.md](SECUR
 | Browser journeys (Edge) | 19 of 19 pass; every new screen in both languages, on desktop and tablet |
 | Migrations 001 to 015 | Apply to an empty database, and to one holding companies from migration 006 |
 | Real WhatsApp, real AI model | **Not tried**: a local stand-in answered in the formats that Meta and the SDK document |
-| CI, Docker images | **Not run** for Phase 7 |
+| CI on GitHub, commit `1f26e3d` | Pass: `verify` (with the browser journeys), `scan` and `images` ([run](https://github.com/Bineesh627/Field-CRM/actions/runs/51167478761)). The run before it failed on one new test that compared days in UTC instead of the company's zone |
 | Development database and running stack | Not touched |
 
 Found and corrected during this verification:
@@ -580,3 +580,4 @@ Each has a working behaviour today. Changing one is a change request.
 | 2026-12-23 | Phase 6 validation and push | Migration 012 tested on legacy invoices; two stock races fixed; `phase-3` pushed at `95e3f07`; `verify`, `scan` and `images` passed |
 | 2026-12-23 | Phase 7 decisions | Meta Cloud API, Claude plus fixed rules, agreement per company with details removed, bot for customers |
 | 2026-12-23 | Phase 7 WhatsApp and AI | Migrations 014 and 015, webhook, queue, bot, inbox, AI proposals with approval, restricted database login; verified as above. Awaits acceptance |
+| 2026-12-23 | Phase 7 CI | `phase-3` pushed at `1f26e3d`; `verify`, `scan` and `images` passed. Awaits acceptance |
