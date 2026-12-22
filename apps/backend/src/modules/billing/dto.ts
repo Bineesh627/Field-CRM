@@ -1,6 +1,6 @@
 import { ArrayMaxSize, ArrayUnique, IsArray, IsInt, Max, Min } from 'class-validator';
 import {
-  INVOICE_STATES, type InvoiceState, MAX_DOCUMENT_LINES, PAYMENT_METHODS, type PaymentMethod, QUOTATION_STATUSES, type QuotationStatus,
+  COUNTRY_CODES, INVOICE_STATES, type InvoiceState, MAX_DOCUMENT_LINES, PAYMENT_METHODS, type PaymentMethod, QUOTATION_STATUSES, type QuotationStatus,
 } from '@core-field/validation';
 import { Choice, Day, field, Instant, ListOf, Money, PageQuery, Quantity, Text, Uuid, Version } from '../../kernel/dto.js';
 
@@ -107,4 +107,17 @@ export class ReminderRulesDto {
   @field({}, { type: [Number], example: [-3, 1, 7] }, IsArray(), ArrayMaxSize(10), ArrayUnique(),
     IsInt({ each: true }), Min(-60, { each: true }), Max(365, { each: true }))
   offsetDays!: number[];
+}
+
+export class ApproveTaxDto {
+  @Text(200) accountantName!: string;
+  @Choice(COUNTRY_CODES) country!: string;
+  @Day() approvedOn!: string;
+  @Text(1000, { optional: true }) note?: string;
+  /** From GET /tax-approval: the configuration the person has seen. */
+  @Text(64) configurationId!: string;
+}
+
+export class WithdrawTaxDto {
+  @Text(1000, { optional: true }) note?: string;
 }

@@ -24,8 +24,9 @@ notifications module).
 
 **Phase 6 (commercial operations): conditionally accepted** by the product owner on 2026-12-23. The conditions: no
 claim of UAE or Indian tax compliance; no tax invoicing in production until an accountant has approved the tax
-configuration; all financial controls stay; the limitations are recorded. **The product does not enforce the second
-condition yet**, so Phase 6 must not be used in production for tax invoices. In the
+configuration; all financial controls stay; the limitations are recorded. The product enforces the
+second condition: no invoice with tax can be issued until an administrator records an accountant's approval of
+exactly the settings in use. No such approval exists yet. In the
 tests, stock, tax and invoice totals reconcile with no difference. It is not merged and not on the
 development database. **Core Field supplies no tax rates or rules and claims no
 tax, accounting or e-invoicing compliance** for the UAE or India. There is no live payment gateway.
@@ -47,7 +48,7 @@ the real AI model has not been asked**, as that needs your Meta app and API key.
 | 3. Admin dashboard, dispatch and scheduling | Complete (accepted by the product owner); Arabic review open |
 | 4. Field worker app | In progress: built and tested locally; real phones, Arabic review and acceptance open |
 | 5. Customer portal | Complete (approved by the product owner); Arabic review and real-device checks still open |
-| 6. Commercial operations | Conditionally accepted (by the product owner, 2026-12-23); tax configuration and its lock, payment gateway and Arabic review open |
+| 6. Commercial operations | Conditionally accepted (by the product owner, 2026-12-23); tax invoices are locked until an accountant approves the tax configuration; payment gateway and Arabic review open |
 | 7. WhatsApp and AI | In progress: built, passed CI, **not yet accepted**; opt-in, deletion and retention, Arabic review, trials with Meta and Anthropic, AI limits open |
 
 A phase is marked complete only after its exit criteria pass and you approve it.
@@ -396,6 +397,22 @@ or for an item at the moment it was being archived.
 - First-time fix uses a 30-day window, and an arrival is on time within 15 minutes (PO-27).
 - Only administrators may export data.
 
+### Lock on invoices with tax (2026-12-23)
+
+Condition 2 of the acceptance, built as step 1 of [PHASE7_COMPLETION_PLAN.md](PHASE7_COMPLETION_PLAN.md). Migration
+`016_tax_approval.sql`; the design and its limits are in the plan.
+
+| Check | Result |
+| --- | --- |
+| Tests written first | Failed on the code before: an invoice with tax was issued without any approval, by the API and by SQL |
+| `tests/integration/tax-lock.spec.ts` | 23 of 23 pass, with eleven ways of changing the configuration |
+| Unit and app tests | 148 of 148 pass |
+| Integration, security and sync tests | 435 of 435 pass |
+| Browser journeys | 20 of 20 pass |
+| Books | Payments, credit notes, refunds and voiding work while the lock is closed, and the finance report agrees |
+| Existing controls | Unchanged. Two billing tests now record an approval first; every check in them is kept |
+| CI | Not run yet |
+
 ## What Phase 7 contains
 
 Migrations `014_whatsapp.sql` and `015_ai_suggestions.sql`. The request calls them 012 and 013; those numbers were
@@ -588,3 +605,4 @@ Each has a working behaviour today. Changing one is a change request.
 | 2026-12-23 | Phase 7 WhatsApp and AI | Migrations 014 and 015, webhook, queue, bot, inbox, AI proposals with approval, restricted database login; verified as above. Awaits acceptance |
 | 2026-12-23 | Phase 7 CI | `phase-3` pushed at `1f26e3d`; `verify`, `scan` and `images` passed. Awaits acceptance |
 | 2026-12-23 | Decision on Phases 6 and 7 | Phase 6 conditionally accepted with four conditions. Phase 7 not yet accepted; six requirements recorded and planned. No code changed |
+| 2026-12-23 | Lock on invoices with tax | Plan approved; step 1 built with migration 016, an approval card in the tax settings and notices on drafts and quotations; verified as above |

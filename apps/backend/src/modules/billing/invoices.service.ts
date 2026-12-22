@@ -22,6 +22,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { CustomersService } from '../customers/customers.service.js';
 import type { CreateInvoiceDto, InvoiceQuery, UpdateInvoiceDto, VoidInvoiceDto } from './dto.js';
 import { lineColumns, lineView, type PricedLines, PricingService } from './pricing.service.js';
+import { TaxApprovalService } from './tax-approval.service.js';
 
 @Injectable()
 export class InvoicesService {
@@ -29,6 +30,7 @@ export class InvoicesService {
     private readonly audit: AuditService,
     private readonly customers: CustomersService,
     private readonly pricing: PricingService,
+    private readonly taxApproval: TaxApprovalService,
   ) {}
 
   async list(tx: Tx, query: InvoiceQuery): Promise<Page<Invoice>> {
@@ -110,6 +112,7 @@ export class InvoicesService {
     if (!draft.due_on || draft.due_on < tenant.today) {
       throw new AppError(409, 'DUE_DATE_NEEDED', 'Give a due date, today or later, before issuing.');
     }
+    await this.taxApproval.assertMayIssue(tx, staff.tenantId, draft);
     const customer = await tx.selectFrom('customers').select(['name', 'address', 'email', 'phone'])
       .where('id', '=', draft.customer_id).executeTakeFirstOrThrow();
     const snapshot: { seller: InvoiceParty; buyer: InvoiceParty } = {

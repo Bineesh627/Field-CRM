@@ -54,6 +54,9 @@ const DATABASE_ERRORS: Record<string, [number, string, string]> = {
   CF004: [409, 'TOTALS_DO_NOT_ADD_UP', 'The lines, tax and total of this document do not agree.'],
   CF005: [409, 'CREDIT_EXCEEDS_INVOICE', 'That is more than was invoiced.'],
   CF006: [409, 'REFUND_EXCEEDS_PAYMENT', 'That is more than was paid.'],
+  // Migration 016.
+  CF007: [409, 'TAX_INVOICING_LOCKED', 'Invoices with tax cannot be issued until an accountant’s approval of the tax settings is recorded.'],
+  CF008: [409, 'TAX_LINES_OUTDATED', 'The tax settings have changed since this draft was written. Edit and save it, then check the amounts.'],
 };
 
 @Catch()

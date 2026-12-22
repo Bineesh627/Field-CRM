@@ -9,12 +9,13 @@ import { Idempotency } from '../../kernel/idempotency.js';
 import type { AppRequest, RequestMeta } from '../../kernel/request.js';
 import {
   CreateInvoiceDto, CreateQuotationDto, CreditNoteDto, DecideQuotationDto, InvoiceQuery, QuotationQuery, RecordPaymentDto,
-  RefundDto, ReminderRulesDto, UpdateInvoiceDto, UpdateQuotationDto, VoidInvoiceDto,
+  RefundDto, ReminderRulesDto, UpdateInvoiceDto, UpdateQuotationDto, VoidInvoiceDto, ApproveTaxDto, WithdrawTaxDto,
 } from './dto.js';
 import { InvoicesService } from './invoices.service.js';
 import { QuotationsService } from './quotations.service.js';
 import { RemindersService } from './reminders.service.js';
 import { SettlementService } from './settlement.service.js';
+import { TaxApprovalService } from './tax-approval.service.js';
 
 const KEY = { name: 'Idempotency-Key', required: true };
 
@@ -232,5 +233,43 @@ export class ReminderRulesController {
   @Requires('settings.manage')
   set(@CurrentStaff() staff: Principal, @Body() body: ReminderRulesDto, @Meta() meta: RequestMeta) {
     return this.db.withTenant(staff.tenantId, (tx) => this.reminders.setRules(tx, staff, body.offsetDays, meta));
+  }
+}
+
+/** The lock on invoices with tax. Whoever sees invoices may see why one cannot be issued. */
+@ApiTags('invoices')
+@ApiBearerAuth()
+@Controller('api/v1/tax-approval')
+export class TaxApprovalController {
+  constructor(
+    private readonly db: Database,
+    private readonly idempotency: Idempotency,
+    private readonly approval: TaxApprovalService,
+  ) {}
+
+  @Get()
+  @Requires('invoice.view')
+  get(@CurrentStaff() staff: Principal) {
+    return this.db.withTenant(staff.tenantId, (tx) => this.approval.get(tx, staff.tenantId));
+  }
+
+  @Post()
+  @Requires('settings.manage')
+  @ApiHeader(KEY)
+  approve(
+    @Body() body: ApproveTaxDto, @Req() request: AppRequest, @Res({ passthrough: true }) response: Response,
+    @CurrentStaff() staff: Principal, @Meta() meta: RequestMeta,
+  ) {
+    return this.idempotency.respond(request, response, 201, (tx) => this.approval.approve(tx, staff, body, meta));
+  }
+
+  @Post('withdraw')
+  @Requires('settings.manage')
+  @ApiHeader(KEY)
+  withdraw(
+    @Body() body: WithdrawTaxDto, @Req() request: AppRequest, @Res({ passthrough: true }) response: Response,
+    @CurrentStaff() staff: Principal, @Meta() meta: RequestMeta,
+  ) {
+    return this.idempotency.respond(request, response, 200, (tx) => this.approval.withdraw(tx, staff, body, meta));
   }
 }

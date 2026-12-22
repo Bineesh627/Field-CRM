@@ -926,6 +926,19 @@ export interface Schema {
     comment: string | null;
     created_at: CreatedAt;
   };
+  tax_approvals: {
+    id: Generated<string>;
+    seq: Computed<string>;
+    tenant_id: string;
+    decision: 'approved' | 'withdrawn';
+    accountant_name: string | null;
+    country: string | null;
+    approved_on: string | null;
+    note: string | null;
+    configuration: Json;
+    recorded_by: string;
+    recorded_at: CreatedAt;
+  };
   whatsapp_channels: {
     id: Generated<string>;
     tenant_id: string;

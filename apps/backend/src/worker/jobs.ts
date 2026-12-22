@@ -13,6 +13,7 @@ import { AuditService } from '../modules/audit/audit.service.js';
 import { InvoicesService } from '../modules/billing/invoices.service.js';
 import { PricingService } from '../modules/billing/pricing.service.js';
 import { RemindersService } from '../modules/billing/reminders.service.js';
+import { TaxApprovalService } from '../modules/billing/tax-approval.service.js';
 import { LeadRecords } from '../modules/crm/lead-records.js';
 import { CustomersService } from '../modules/customers/customers.service.js';
 import { ImportProcessor } from '../modules/imports/import.processor.js';
@@ -91,7 +92,8 @@ export async function relayOutbox(db: Database, queue: Pick<Queue, 'add'>): Prom
 
 function remindersService(): RemindersService {
   const audit = new AuditService();
-  return new RemindersService(audit, new InvoicesService(audit, new CustomersService(audit), new PricingService()));
+  const pricing = new PricingService();
+  return new RemindersService(audit, new InvoicesService(audit, new CustomersService(audit), pricing, new TaxApprovalService(audit, pricing)));
 }
 
 /**

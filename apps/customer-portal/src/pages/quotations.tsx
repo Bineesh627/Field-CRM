@@ -78,6 +78,7 @@ export function QuotationScreen() {
             {data.jobId && <Link to={`/jobs/${data.jobId}`}>{t('quotation.job')}</Link>}
           </Card>
           <DocumentLines document={data} />
+          {data.lines.some((line) => line.taxName) && <p className="hint">{t('quotation.notTaxInvoice')}</p>}
           {data.canDecide && (
             <div className="actions">
               <Button onClick={() => setAsking('approve')}>{t('extra.approve')}</Button>

@@ -180,6 +180,8 @@ Status: **requirements and plan**. No control is implemented yet. Source: Revisi
 - Every new table has forced row-level security and keys that include the tenant. Tables that belong to a
   customer or a job also carry the restrictive portal policy.
 - Append-only and fixed records are protected by triggers and missing grants, not only by the services.
+- An invoice with tax cannot be issued without a recorded approval of the tax settings in use, enforced by the
+  database. It proves who recorded the approval, not that an accountant gave it.
 - Voiding, crediting, refunding and adjusting stock are separate permissions held by administrators only.
   Nobody approves their own quotation, except an administrator, which is audited.
 - Money and stock commands lock what they change and carry an idempotency key. A payment provider's event

@@ -8,6 +8,7 @@ import { useI18n } from '../i18n/index.js';
 import {
   ActionForm, Badge, Button, Card, Checkbox, DataTable, ErrorNote, Field, Loaded, Ltr, PageHeader, Select, Tabs, TextArea,
 } from '../ui/index.js';
+import { TaxApprovalCard } from './tax-approval.js';
 
 type Section = 'company' | 'tax' | 'localization';
 
@@ -31,7 +32,7 @@ export function Settings({ section }: { section: Section }) {
       <PageHeader title={t('nav.settings')} />
       <SettingsTabs />
       <Loaded query={settings}>{(data) => <SettingsForm key={section} section={section} settings={data} />}</Loaded>
-      {section === 'tax' && <><TaxRates /><ReminderRules /></>}
+      {section === 'tax' && <><TaxRates /><TaxApprovalCard /><ReminderRules /></>}
     </>
   );
 }
@@ -45,7 +46,7 @@ const KEYS: Record<Section, Array<keyof TenantSettings>> = {
 function SettingsForm({ section, settings }: { section: Section; settings: TenantSettings }) {
   const { t } = useI18n();
   const { reload } = useAuth();
-  const write = useWrite<TenantSettings>(['settings', 'jobs']);
+  const write = useWrite<TenantSettings>(['settings', 'jobs', 'tax-approval']);
   const [form, setForm] = useState(settings);
   const [saved, setSaved] = useState(false);
   const set = <K extends keyof TenantSettings>(key: K, value: TenantSettings[K]) => {
@@ -112,7 +113,7 @@ function Preview({ timezone, locale }: { timezone: string; locale: string }) {
 function TaxRates() {
   const { t } = useI18n();
   const rates = useTaxRates();
-  const write = useWrite(['tax-rates']);
+  const write = useWrite(['tax-rates', 'tax-approval']);
   const [form, setForm] = useState({ name: '', ratePercent: '', isDefault: false });
   const [parts, setParts] = useState<Array<{ name: string; ratePercent: string }>>([]);
   const setPart = (i: number, changes: object) => setParts(parts.map((p, n) => (n === i ? { ...p, ...changes } : p)));

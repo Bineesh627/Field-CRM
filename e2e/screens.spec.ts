@@ -16,6 +16,7 @@ let workspace: Workspace;
 /** Signed in once: the app allows 50 sign-ins in 15 minutes from one address, for the whole run. */
 let admin: Caller;
 let paths: string[];
+let approveTax: () => Promise<void>;
 
 test.describe.configure({ mode: 'serial' });
 
@@ -31,6 +32,11 @@ test.beforeAll(async () => {
   const rate = await admin.post<{ id: string }>('/api/v1/tax-rates', {
     name: 'Test rate', ratePercent: '10', components: [{ name: 'Part A', ratePercent: '4' }, { name: 'Part B', ratePercent: '6' }],
   });
+  approveTax = async () => {
+    const { configurationId } = await admin.get<{ configurationId: string }>('/api/v1/tax-approval');
+    await admin.post('/api/v1/tax-approval', { accountantName: 'Test Accountant', country: 'AE', approvedOn: day(-1), configurationId });
+  };
+  await approveTax();
   const line = { description: 'Compressor service', quantity: '1', unitPrice: '100', taxRateId: rate.id };
   const quotation = await admin.post<{ id: string }>('/api/v1/quotations', { customerId: customer.id, validUntil: day(10), lines: [line] });
   const invoice = await admin.post<{ id: string; version: number }>('/api/v1/invoices', { customerId: customer.id, dueOn: day(10), lines: [line] });
@@ -360,4 +366,53 @@ test('a WhatsApp message is answered, and an AI draft goes out only once somebod
   await page.goto(`${workspace.url}/audit`);
   await expect(page.getByRole('cell', { name: t('action.ai_suggestion.executed') }).first()).toBeVisible();
   await expect(page.getByRole('cell', { name: t('action.ai_suggestion.approved') }).first()).toBeVisible();
+});
+
+test('no invoice with tax is issued until an administrator records an accountant’s approval', async ({ page }) => {
+  const customer = await admin.post<{ id: string }>('/api/v1/customers', { name: 'Marina Gym' });
+  const rates = await admin.get<Array<{ id: string; name: string }>>('/api/v1/tax-rates/active');
+  await admin.post('/api/v1/tax-approval/withdraw', {});
+  const soon = new Date(Date.now() + 9 * 86_400_000).toISOString().slice(0, 10);
+  const draft = await admin.post<{ id: string }>('/api/v1/invoices', {
+    customerId: customer.id, dueOn: soon, lines: [{ description: 'Repair', quantity: '1', unitPrice: '200', taxRateId: rates[0]!.id }],
+  });
+  await signIn(page, workspace, workspace.admin.email);
+  const dialog = page.getByRole('dialog');
+  await page.goto(`${workspace.url}/invoices/${draft.id}`);
+  await expect(page.getByRole('status').filter({ hasText: t('taxLock.draft') })).toBeVisible();
+  await page.getByRole('button', { name: t('invoice.issue') }).click();
+  await dialog.getByRole('button', { name: t('invoice.issue') }).click();
+  await expect(dialog.getByRole('alert')).toContainText('approval of the tax settings');
+  await dialog.getByRole('button', { name: t('common.cancel') }).click();
+
+  await page.getByRole('link', { name: t('taxLock.goThere') }).click();
+  const card = page.getByRole('region', { name: t('taxLock.title') });
+  await expect(card).toContainText(t('taxLock.state.withdrawn'));
+  await expect(card).toContainText(t('taxLock.notChecked'));
+  await card.getByRole('button', { name: t('taxLock.record') }).click();
+  await expect(dialog).toContainText('Test rate 10% (Part A 4%, Part B 6%)');
+  await dialog.getByLabel(t('taxLock.accountant'), { exact: true }).fill('Layla Accountant');
+  await dialog.getByLabel(t('taxLock.country')).selectOption({ label: 'India' });
+  await dialog.getByLabel(t('taxLock.approvedOn')).fill(new Date(Date.now() - 86_400_000).toISOString().slice(0, 10));
+  // Without the confirmation the browser does not send the form.
+  await dialog.getByRole('button', { name: t('taxLock.save') }).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel(t('taxLock.sure')).check();
+  await dialog.getByRole('button', { name: t('taxLock.save') }).click();
+  await expect(dialog).toBeHidden();
+  await expect(card).toContainText(t('taxLock.state.open'));
+  await expect(card).toContainText('Layla Accountant');
+
+  await page.goto(`${workspace.url}/invoices/${draft.id}`);
+  await page.getByRole('button', { name: t('invoice.issue') }).click();
+  await dialog.getByRole('button', { name: t('invoice.issue') }).click();
+  await expect(page.getByRole('heading', { level: 1, name: /\d/ })).toBeVisible();
+
+  // Changing a rate on the same screen locks it again at once.
+  await page.goto(`${workspace.url}/settings/tax`);
+  await page.getByLabel(t('settings.taxName'), { exact: true }).fill('Another');
+  await page.getByLabel(t('settings.rate'), { exact: true }).fill('3');
+  await page.getByRole('button', { name: t('settings.addRate') }).click();
+  await expect(card).toContainText(t('taxLock.state.changed'));
+  await approveTax();
 });

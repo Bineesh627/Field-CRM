@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Date | 2026-12-23 |
-| Status | **Approved** by the product owner on 2026-12-23, with the recommendations for D1 and D2. D3 to D9 are still open. Step 1 is started |
+| Status | **Approved** by the product owner on 2026-12-23, with the recommendations for D1 and D2. D3 to D9 are still open. **Step 1 is built** and waits for your review; steps 2 to 7 have not started |
 | Purpose | Meet the six requirements for accepting Phase 7, and enforce the tax condition of Phase 6 |
 | Basis | The decision in [PHASE6_7_ACCEPTANCE.md](PHASE6_7_ACCEPTANCE.md), section 8 |
 
@@ -54,6 +54,17 @@ Size: S small, M medium, L large.
 | Also | A quotation may still show tax, marked as not being a tax invoice |
 | Done when | Issuing with tax is refused without approval, also by direct SQL; works with it; is refused again after a rate is changed. Invoices already issued, credit notes and refunds are unaffected |
 
+**Result (2026-12-23).** Built as described, in migration `016_tax_approval.sql`, and tested. Good to know:
+
+- Every company starts locked, also those that exist when 016 is applied, and in every environment, not only production.
+- The approval holds a copy of what it was given for: currency, decimals, rounding, smallest coin, prices with or without tax,
+  and every active rate with its parts. The database makes that copy itself and compares it whenever an invoice is issued.
+- Setting everything back to exactly what was approved opens the lock again. An approval does not run out with time.
+- A draft written with other rates or rounding is refused even under a new approval, until it is saved again. This includes a
+  draft from an agreed quotation: it is never issued at other amounts than agreed without somebody changing it.
+- **It relies on the administrator's word.** Core Field cannot check that the named accountant exists or agreed.
+- The free text for registration numbers and address is **not** part of the approval, because D2 did not name it.
+
 ### Step 2. WhatsApp opt-in (requirement 1) — M
 
 Meta asks a business to obtain permission before messaging people. The person has to be told clearly that they agree to be
@@ -92,7 +103,7 @@ A test will list every text column in the database, so that a new one cannot be 
 
 | | |
 | --- | --- |
-| Today | 1,875 texts listed, none reviewed. The bot's replies and all emails are missing from the list. Four of the six emails exist in English only: sign-up, invitation, password reset and SLA warning. Those go to staff, not to customers |
+| Today | 1,909 texts listed, none reviewed. The bot's replies and all emails are missing from the list. Four of the six emails exist in English only: sign-up, invitation, password reset and SLA warning. Those go to staff, not to customers |
 | Build | Add bot replies and emails to [ARABIC_REVIEW.csv](ARABIC_REVIEW.csv), sorted by who reads them, with a short list of fixed terms. A script that applies the corrections. A test that fails if a text is missing from the list |
 | You | Name a native speaker who knows field service work |
 | Order | 1. Bot, customer emails, portal. 2. Invoices, tax and refunds. 3. The AI agreement and the opt-in wording. 4. The rest |

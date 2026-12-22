@@ -131,6 +131,10 @@ The architecture defines 52 tables. "Phase" is when the table is first needed.
 >
 > `db:check` compares every column that `cf_ai` can read with a list in `checks.ts`.
 
+> **Lock on invoices with tax (2026-12-23):** `016_tax_approval.sql` adds `tax_approvals`, which cannot be changed or
+> deleted, and the trigger `tax_lock` on `invoices`. The functions `tax_configuration` and `tax_invoicing_state` are the
+> one place where it is decided whether the approval still fits. After applying 016 every company is locked.
+
 | Table | Purpose | Phase | Must change before migration |
 | --- | --- | --- | --- |
 | `whatsapp_channels`, `webhook_events` | Channel mapping, raw events | 7 | Unknown channels and credentials undefined (G-25) |

@@ -153,7 +153,7 @@ the right to do the same by hand, so a supervisor can reject a lead score but no
 | Job summary, SLA risk | ai.review.dispatch | job.view |
 | Operational insight | ai.review | report.view.operations |
 
-WhatsApp numbers, templates, failed events and the AI agreement belong to `settings.manage`. The
+WhatsApp numbers, templates, failed events, the AI agreement and the approval of the tax settings belong to `settings.manage`. The
 `message.billing` right is not used yet.
 
 ### Areas added by Revision 4, all proposed

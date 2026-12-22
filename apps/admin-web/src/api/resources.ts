@@ -4,7 +4,7 @@ import type {
   DashboardSummary, Device, ExportJob, ExtraWork, FinanceReport, FormResponse, FormTemplate, Invoice, InvoiceDetail, Item, Job, JobEvent,
   JobFeedback, JobSla, JobType, Lead, LeadTimelineEntry, OperationsReport, Page, PortalLink, PurchaseOrder, PurchaseOrderDetail, Quotation,
   QuotationDetail, Reading, RoleLabel, SalesReport, ServiceRequest, SlaPolicy, StockLevel, StockLocation, StockMovement, StockReport,
-  StockReservation, StockUseHold, Survey, SyncReview, SyncReviewDetail, TaxRate, TechnicianMetrics, TenantSettings, UserSummary, Workflow,
+  StockReservation, StockUseHold, Survey, SyncReview, SyncReviewDetail, TaxApproval, TaxRate, TechnicianMetrics, TenantSettings, UserSummary, Workflow,
   AiRun, AiSettings, Conversation, Message, MessageTemplate, Suggestion, WebhookEvent, WhatsAppSetup,
 } from '@core-field/shared-types';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
@@ -136,6 +136,7 @@ export const useRoleLabels = (enabled: boolean) =>
   useGet<RoleLabel[]>('role-labels', enabled ? `${V1}/role-labels` : null);
 export const useSettings = () => useGet<TenantSettings>('settings', `${V1}/settings`);
 export const useTaxRates = () => useGet<TaxRate[]>('tax-rates', `${V1}/tax-rates`);
+export const useTaxApproval = () => useGet<TaxApproval>('tax-approval', `${V1}/tax-approval`);
 export const useActiveTaxRates = () => useGet<TaxRate[]>('tax-rates', `${V1}/tax-rates/active`);
 
 export function useAuditLog(filter: Params) {
@@ -229,6 +230,8 @@ export const commands = {
   updateSettings: (body: unknown) => patch('settings', body),
   createTaxRate: (body: unknown) => post('tax-rates', body),
   updateTaxRate: (id: string, body: unknown) => patch(`tax-rates/${id}`, body),
+  approveTax: (body: unknown) => post('tax-approval', body),
+  withdrawTaxApproval: (body: unknown) => post('tax-approval/withdraw', body),
   setReminderRules: (offsetDays: number[]) => put('payment-reminder-rules', { offsetDays }),
 
   createDocument: (kind: 'quotation' | 'invoice', body: unknown) => post(`${kind}s`, body),

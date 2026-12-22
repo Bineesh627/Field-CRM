@@ -113,13 +113,16 @@ async function fillCommercialTables(tenant: TestTenant, job: { id: string; custo
     `INSERT INTO quotation_lines (tenant_id,quotation_id,revision,line_number,description,quantity,unit_price,net_amount,tax_amount,gross_amount)
      VALUES ($1,$2,1,1,'L',1,100,100,0,100)`, [t, quote]);
 
+  // Without it the database would not let the invoice below, which has tax, be issued.
+  await api.query(
+    `INSERT INTO tax_approvals (tenant_id,decision,accountant_name,country,approved_on,configuration,recorded_by) VALUES ($1,'approved','A','AE','2026-01-01','{}',$2)`, [t, me]);
   const invoice = async () => {
     const id = await one(
       `INSERT INTO invoices (tenant_id,customer_id,job_id,currency,price_includes_tax,subtotal,tax,total,base_currency,base_total,due_on,created_by)
        VALUES ($1,$2,$3,'AED',false,100,5,105,'AED',105,'2099-01-01',$4) RETURNING id`, [t, job.customer_id, job.id, me]);
     const line = await one(
-      `INSERT INTO invoice_lines (tenant_id,invoice_id,line_number,description,quantity,unit_price,net_amount,tax_amount,gross_amount)
-       VALUES ($1,$2,1,'L',1,100,100,5,105) RETURNING id`, [t, id]);
+      `INSERT INTO invoice_lines (tenant_id,invoice_id,line_number,description,quantity,unit_price,tax_rate_id,tax_name,tax_rate_percent,net_amount,tax_amount,gross_amount)
+       VALUES ($1,$2,1,'L',1,100,$3,'VAT',5,100,5,105) RETURNING id`, [t, id, rate]);
     await api.query(`INSERT INTO invoice_line_taxes VALUES ($1,$2,$3,1,'P',5,5)`, [t, id, line]);
     return { id, line };
   };
@@ -477,6 +480,8 @@ describe('row-level security under the API login', () => {
         'DELETE FROM messages',
         `UPDATE messages SET body = 'other'`,
         'DELETE FROM ai_suggestions',
+        'DELETE FROM tax_approvals',
+        `UPDATE tax_approvals SET country = 'IN'`,
         `UPDATE ai_suggestions SET confidence = 0`,
       ]) {
         expect(await sqlState(api, statement), statement).toBe(INSUFFICIENT_PRIVILEGE);

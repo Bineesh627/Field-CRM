@@ -1,6 +1,6 @@
 /** Builders for quotations, invoices, stock and contracts, all through the public API. */
 import { randomUUID } from 'node:crypto';
-import type { ContractDetail, InvoiceDetail, Item, PurchaseOrderDetail, QuotationDetail, StockLocation, TaxRate } from '@core-field/shared-types';
+import type { ContractDetail, InvoiceDetail, Item, PurchaseOrderDetail, QuotationDetail, StockLocation, TaxApproval, TaxRate } from '@core-field/shared-types';
 import { fieldHelpers } from './field.js';
 import type { TestApp, TestTenant } from './harness.js';
 
@@ -27,8 +27,16 @@ export function commercialHelpers(t: TestApp, tenant: TestTenant, token = tenant
     ...f,
     line,
     post,
-    taxRate: (name: string, ratePercent: string, components?: Array<{ name: string; ratePercent: string }>) =>
-      f.ok<TaxRate>(f.api().create('/api/v1/tax-rates').send({ name, ratePercent, ...(components ? { components } : {}) }), 201),
+    /** A new rate, approved with everything else as it then is. The lock has tests of its own. */
+    async taxRate(name: string, ratePercent: string, components?: Array<{ name: string; ratePercent: string }>) {
+      const rate = await f.ok<TaxRate>(f.api().create('/api/v1/tax-rates').send({ name, ratePercent, ...(components ? { components } : {}) }), 201);
+      await this.approveTax();
+      return rate;
+    },
+    async approveTax() {
+      const { configurationId } = await f.ok<TaxApproval>(f.api().get('/api/v1/tax-approval'));
+      return post<TaxApproval>('/api/v1/tax-approval', { accountantName: 'Test Accountant', country: 'AE', approvedOn: day(0), configurationId }, 201);
+    },
     item: (body: object = {}) =>
       post<Item>('/api/v1/items', { sku: `SKU-${randomUUID().slice(0, 8)}`, name: 'Filter', ...body }, 201),
     store: (name = `Store ${randomUUID().slice(0, 6)}`) =>

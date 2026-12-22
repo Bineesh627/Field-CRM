@@ -206,6 +206,7 @@ export const MESSAGES = {
   'ticketStatus.waiting_customer': ['Waiting for you', 'بانتظارك'],
   'ticketStatus.resolved': ['Resolved', 'تمت المعالجة'],
   'ticketStatus.closed': ['Closed', 'مغلق'],
+  'quotation.notTaxInvoice': ['This is a quotation, not a tax invoice.', 'هذا عرض سعر وليس فاتورة ضريبية.'],
 } as const satisfies Record<string, readonly [string, string]>;
 
 export type MessageKey = keyof typeof MESSAGES;

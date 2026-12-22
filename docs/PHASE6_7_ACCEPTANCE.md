@@ -46,7 +46,7 @@ Not built: assigning customer requests to a person, and comments on them (P6-12)
 | Limitation | Effect |
 | --- | --- |
 | No tax compliance for the UAE, India or anywhere | Core Field supplies no rates, rounding rules or required invoice fields, and checks none |
-| **Nothing in the product stops tax invoices yet** | Accounts and administrators of any company can issue an invoice with tax. Until a lock is built, the second condition is kept only by not using Phase 6 in production |
+| The lock on tax invoices relies on the administrator | Since 2026-12-23 no invoice with tax can be issued without a recorded approval by an accountant (see section 8). Core Field cannot check that the approval is genuine |
 | No payment gateway or public payment webhook | Staff record payments by hand |
 | Duplicate bank references are not compared | Two people entering the same transfer are stopped only by the balance |
 | No batch or serial numbers; stock is not valued | Purchase costs are recorded, but no stock value or cost of sales is reported |
@@ -177,7 +177,7 @@ Have a lawyer check the privacy points before real customer data is used.
 
 ## 7. Arabic translation review
 
-**No Arabic text has been reviewed by a native speaker yet.** The list in [ARABIC_REVIEW.csv](ARABIC_REVIEW.csv) has 1,875
+**No Arabic text has been reviewed by a native speaker yet.** The list in [ARABIC_REVIEW.csv](ARABIC_REVIEW.csv) had 1,875
 texts and no corrections.
 
 | Added in | Staff app | Field app | Portal | Total |
@@ -206,7 +206,7 @@ notes and refunds, subject to these conditions.
 | # | Condition | State on 2026-12-23 |
 | --- | --- | --- |
 | 1 | Do not claim UAE or Indian tax compliance | Kept. No document or screen claims it, and the tax settings say that rates are not checked |
-| 2 | Production tax invoicing remains disabled until the relevant accountant-approved tax configuration is completed | **Not enforced by the product yet.** It holds only because Phase 6 is not in production. The lock is step 1 of the plan |
+| 2 | Production tax invoicing remains disabled until the relevant accountant-approved tax configuration is completed | **Enforced by the product** since step 1 of the plan, on `phase-3` and not yet run on CI. When the decision was made it was not. No approval has been recorded: the accountant's work is still to be done |
 | 3 | Preserve all existing financial integrity and reconciliation controls | In place and tested. The plan makes the same checks a condition for every later step |
 | 4 | Record the remaining product limitations in this report | Done, in section 2 |
 

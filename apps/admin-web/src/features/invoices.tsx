@@ -10,6 +10,7 @@ import {
 } from '../ui/index.js';
 import { useDebounced, useListState } from '../ui/list-state.js';
 import { DocumentDialog, DocumentLines, MONEY, plain, QUANTITY, ReasonDialog, useMoney } from './commercial.js';
+import { TaxLockNotice } from './tax-approval.js';
 
 const TONES: Record<InvoiceState, string> = {
   draft: 'neutral', unpaid: 'pending', part_paid: 'high', overdue: 'danger', paid: 'ok', credited: 'neutral', void: 'neutral', discarded: 'neutral',
@@ -171,6 +172,7 @@ function InvoiceView({ invoice }: { invoice: Detail }) {
             )}
             {invoice.voidReason && <><dt>{t('invoice.voidReason')}</dt><dd dir="auto">{invoice.voidReason}</dd></>}
           </dl>
+          {draft && invoice.lines.some((l) => l.taxRateId !== null) && <TaxLockNotice />}
           {Number(invoice.balance) < 0 && <p className="hint">{t('invoice.owesCustomer')}</p>}
           <div className="form-actions">
             {draft && can('invoice.edit') && <Button variant="secondary" onClick={() => setOpen({ kind: 'edit' })}>{t('common.edit')}</Button>}

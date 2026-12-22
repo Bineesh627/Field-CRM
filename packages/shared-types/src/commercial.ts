@@ -447,3 +447,21 @@ export interface ExportJob {
   requestedBy: string;
   createdAt: string;
 }
+
+/**
+ * Whether invoices with tax may be issued. Core Field records who approved the configuration and
+ * what exactly it was; it does not check the approval or the rates against any country's rules.
+ */
+export interface TaxApproval {
+  state: 'open' | 'never_approved' | 'changed' | 'withdrawn';
+  /** Names the configuration as it is now. An approval is given for this one and no other. */
+  configurationId: string;
+  approval: {
+    accountantName: string;
+    country: string;
+    approvedOn: string;
+    note: string | null;
+    recordedBy: string;
+    recordedAt: string;
+  } | null;
+}

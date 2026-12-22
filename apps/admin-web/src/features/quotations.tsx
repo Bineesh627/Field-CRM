@@ -100,6 +100,7 @@ function QuotationView({ quote }: { quote: Detail }) {
         {quote.revisions.map((r, i) => (
           <Card key={r.revision} title={t('quotation.revisionTitle', { n: r.revision })} actions={<Badge tone={TONES[r.status]}>{t(`quotationStatus.${r.status}`)}</Badge>}>
             <DocumentLines lines={r.lines} totals={r} taxes={taxesOf(r.lines)} />
+            {r.lines.some((l) => l.taxRateId !== null) && <p className="hint">{t('quotation.notTaxInvoice')}</p>}
             {r.notes && <p dir="auto">{r.notes}</p>}
             {i > 0 && r.sentAt && <p className="hint">{t('quotation.sentOn', { when: formatDateTime(r.sentAt) })}</p>}
           </Card>

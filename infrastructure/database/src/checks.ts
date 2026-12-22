@@ -94,6 +94,7 @@ export const EXPECTED_API_GRANTS: Record<string, string> = {
   payment_reminder_rules: 'SID',
   invoice_reminders: 'SI',
   export_jobs: 'SIU',
+  tax_approvals: 'SI',
   whatsapp_channels: 'SIU',
   whatsapp_contacts: 'SIU',
   message_templates: 'SIU',
@@ -144,7 +145,7 @@ const ALSO_CUSTOMER_DATA = new Set([
   'customers', 'payments', 'quotation_revisions', 'quotation_lines', 'invoice_lines', 'invoice_line_taxes',
   'credit_note_lines', 'refunds', 'payment_events', 'items', 'stock_locations', 'stock_balances',
   'purchase_orders', 'purchase_order_lines', 'goods_receipts', 'goods_receipt_lines', 'export_jobs',
-  'whatsapp_channels', 'message_templates', 'webhook_events', 'bot_sessions', 'ai_settings', 'ai_runs', 'ai_suggestions',
+  'tax_approvals', 'whatsapp_channels', 'message_templates', 'webhook_events', 'bot_sessions', 'ai_settings', 'ai_runs', 'ai_suggestions',
 ]);
 
 interface PolicyRow {
@@ -312,6 +313,8 @@ export async function checkGrants(db: ClientBase): Promise<string[]> {
     ['cf_api', 'change_stock_balance(uuid,uuid,uuid,numeric,numeric)', false],
     ['public', 'change_stock_balance(uuid,uuid,uuid,numeric,numeric)', false],
     ['cf_worker', 'list_tenant_ids()', true],
+    ['cf_api', 'tax_invoicing_state(uuid)', true],
+    ['cf_ai', 'tax_configuration(uuid)', false],
     ['cf_api', 'lookup_channel(text)', true],
     ['public', 'lookup_channel(text)', false],
     ['cf_ai', 'lookup_channel(text)', false],

@@ -163,16 +163,20 @@ describe('quotations', () => {
     const sent = await admin.post<QuotationDetail>(`/api/v1/quotations/${quote.id}/send`, { version: quote.version });
     await admin.post(`/api/v1/quotations/${quote.id}/approve`, { version: sent.version });
     // What was agreed counts, not what the settings say later.
+    let invoice: InvoiceDetail;
     await settings({ priceIncludesTax: true });
     try {
       const answers = await Promise.all([1, 2, 3].map(() => accounts.keyed('post', '/api/v1/invoices', { quotationId: quote.id, dueOn: day(7) })));
       expect(answers.map((r) => r.status).sort()).toEqual([201, 409, 409]);
-      const invoice = answers.find((r) => r.status === 201)!.body as InvoiceDetail;
+      invoice = answers.find((r) => r.status === 201)!.body as InvoiceDetail;
       expect(invoice).toMatchObject({ total: quote.total, priceIncludesTax: false, quotationId: quote.id });
-      addsUp(await accounts.issue(invoice));
     } finally {
       await settings({ priceIncludesTax: false });
     }
+    // Issued once the settings are again the ones that were approved, and still to the last digit.
+    const issued = await accounts.issue(invoice);
+    addsUp(issued);
+    expect(issued.total).toBe(quote.total);
   });
 });
 
@@ -334,6 +338,7 @@ describe('credit notes and refunds', () => {
       { name: 'Part A', ratePercent: '9' }, { name: 'Part B', ratePercent: '9' },
     ]);
     await settings({ cashIncrement: '0.25' });
+    await admin.approveTax();
     let invoice: InvoiceDetail;
     try {
       invoice = await accounts.invoice(customerId, [{ quantity: '3', unitPrice: '3.337', taxRateId: rate.id }]);

@@ -238,6 +238,7 @@ need an `Idempotency-Key`, except the two `PUT`s. Flag Ver needs the version tha
 | `POST /invoices/:id/payments`, `/reminders` | `payment.record` | The invoice is locked |
 | `POST /invoices/:id/credit-notes`, `/refunds` | `payment.refund` | The invoice is locked |
 | `GET`, `PUT /payment-reminder-rules` | `settings.manage` | |
+| `GET /tax-approval`; `POST`; `POST /withdraw` | `invoice.view`; `settings.manage` | `configurationId` names the settings that were read |
 | `GET /contracts`, `/:id`; `POST`, `PATCH`, `POST /:id/cancel` | `contract.view`, `contract.edit` | Ver. `?dueBy=` lists visits to plan; `?usable=true` those a job can use |
 | `GET /items`, `/:id`; `POST`, `PATCH`, `/archive`, `/restore` | `inventory.view`, `inventory.edit` | Ver |
 | `GET`, `POST`, `PATCH /stock-locations` | `inventory.view`, `inventory.edit` | Ver |
@@ -262,7 +263,8 @@ need an `Idempotency-Key`, except the two `PUT`s. Flag Ver needs the version tha
   `QUOTATION_NOT_REVISABLE`, `QUOTATION_NOT_APPROVED`, `QUOTATION_EXPIRED`, `QUOTATION_INVOICED`,
   `INVOICE_NOT_DRAFT`, `INVOICE_NOT_ISSUED`, `INVOICE_SETTLED`, `DOCUMENT_FIXED`, `TOTALS_DO_NOT_ADD_UP`,
   `PAYMENT_EXCEEDS_BALANCE`, `CREDIT_EXCEEDS_INVOICE`, `REFUND_EXCEEDS_PAYMENT`, `NOTHING_OWED`,
-  `TAX_RATE_NOT_ACTIVE`, `TAX_RATE_HAS_PARTS`, `POLICY_EXISTS`, `WORKING_HOURS_NEEDED`,
+  `TAX_RATE_NOT_ACTIVE`, `TAX_RATE_HAS_PARTS`, `TAX_INVOICING_LOCKED`, `TAX_LINES_OUTDATED`,
+  `TAX_CONFIGURATION_CHANGED`, `NO_TAX_RATES`, `NOT_APPROVED`, `POLICY_EXISTS`, `WORKING_HOURS_NEEDED`,
   `EXPORT_NOT_READY`, `EXPORT_EXPIRED` (410).
 - Not built: a payment gateway and its webhook, and ticket assignment and comments (P6-12).
 
