@@ -10,6 +10,17 @@ Last updated: 2026-12-22
 leave, attendance and availability are built, and approved leave refuses assignment. The Arabic
 review and acceptance are still open. Branch `phase-3` is pushed and passed CI; it is not merged.
 
+**Phase 4 (field worker app): built and tested on this machine; the phase is not complete.** It
+has not been tried on real phones, which its gate requires (P4-11), and it is committed on
+`phase-3` but not pushed or run through CI.
+
+**Phase 5 (customer portal): built and tested on this machine; the phase is not complete.** The
+portal is at `/portal/` on each company's own address. Customers can approve extra work from a link
+with no password. It is committed but not pushed or run through CI, and its Arabic wording needs review (rows
+in [ARABIC_REVIEW.csv](ARABIC_REVIEW.csv) starting `portal`; the email text is in `messages.ts` of the
+notifications module).
+Invoices can be read but not yet created: that is Phase 6.
+
 ## Phases
 
 | Phase | Status |
@@ -18,8 +29,8 @@ review and acceptance are still open. Branch `phase-3` is pushed and passed CI; 
 | 1. Foundation and security | Complete (confirmed by the product owner) |
 | 2. CRM and field operations API | Complete (accepted by the product owner) |
 | 3. Admin dashboard, dispatch and scheduling | In progress: screens and workforce scheduling done; Arabic review and acceptance open |
-| 4. Field worker app | Not started |
-| 5. Customer portal | Not started |
+| 4. Field worker app | In progress: built and tested locally; real phones, Arabic review, CI and acceptance open |
+| 5. Customer portal | In progress: built and tested locally; Arabic review, CI and acceptance open |
 | 6. Commercial operations | Not started |
 | 7. WhatsApp and AI | Not started |
 
@@ -143,6 +154,137 @@ Task numbers are from [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).
 - Browser journeys run against `vite preview` with the headers read from the proxy's
   configuration, not against nginx itself. A map tile host would need adding to `img-src`.
 
+## What Phase 4 contains
+
+The field app is at `/field/` on each company's own address. The design and where the code is:
+[OFFLINE_SYNC.md](OFFLINE_SYNC.md). Migration `010_field_sync.sql`.
+
+| # | Requested | Built |
+| --- | --- | --- |
+| 1 | Secure staff login | The existing sign-in, bound to the phone. Only roles that do field work |
+| 2, 3 | Job queue, details, customer | Own jobs for the next 7 days, with contact, address and a link to the phone's maps app |
+| 4 | Asset lookup and scanning | Camera or typed code; searches the phone, then the server; checks that it is the job's equipment |
+| 5, 6 | Checklist, readings | Every field type of the form builder; free readings with a unit |
+| 7 | Before and after photos | Reduced and cleaned of location data |
+| 8 | Extra work requests | With price; the office decides |
+| 9 | Signature | Shows the scope and approved prices, and stores them with it |
+| 10 | Survey | 1 to 5 and a comment, can be skipped |
+| 11 | Completion | Shown as "not confirmed" until the server has it |
+| 12 to 14 | Outbox, background sync, retry, conflicts | Including a choice between both answers, and "send to a supervisor" |
+| 15 | Checksum, deduplication | SHA-256 on both sides; the same picture is refused twice |
+| 16 | Devices | Registered at sign-in; administrators block them under Staff, Phones |
+
+Admin app additions: **Held work** (administrators and supervisors), **Phones**, and readings and the
+survey on a job.
+
+### The requested test scenario
+
+All ten steps run in a browser in `e2e/field-offline.spec.ts`. The connection is really cut, the
+browser is closed and started again offline, the first answer to every write is lost after the server
+acted, and two windows are made to sync repeatedly. The server then holds one completed job with
+exactly five status changes, three files, one reading, one survey, one extra work request and one
+saved checklist. Further journeys cover conflicts, sending with the app closed, a
+blocked phone, and scanning a QR code with a (simulated) camera while offline.
+
+### Verification of Phase 4 (2026-12-22, local machine)
+
+| Check | Result |
+| --- | --- |
+| Lint, typecheck, build | Pass |
+| Unit, web, field, integration, security and sync tests | 292 of 292 pass |
+| Browser journeys (Edge) | 16 of 16 pass, five of them for the field app |
+| Docker images `api` and `web`; field app served by nginx | Both build; nginx answers `/field/`, its deep links, service worker and manifest with the intended headers |
+| Dependency audit (`npm audit --audit-level=high`) | No vulnerabilities |
+| CI on GitHub | **Not run**: committed locally, not pushed |
+| Real Android and iOS phones | **Not tested** |
+| Development database and running stack | Not touched; migrations 007 to 010 are not applied to them |
+
+Two faults were found and fixed while testing: opening the app offline from its Jobs page would have
+failed after a reload, and a colleague signing in during a running sync could have had the first
+person's work sent under their name. Both have tests.
+
+### Limits of Phase 4
+
+- **iOS has no Background Sync**: work is sent only while the app is open. iOS may also clear the storage
+  of an app that is not installed.
+- **Bar codes** need a browser with its own reader (Chrome on Android). Elsewhere the camera reads QR codes
+  only, and codes can be typed. The browser's own reader has not been tested: desktop Edge has none.
+- **No app PIN**, as decided. Whoever can unlock the phone can open the app.
+- **Real phones need HTTPS.** Installing, offline use and the camera do not work over plain HTTP.
+- A blocked phone stays blocked for that person until the browser's site data is cleared. They
+  can save unsent work to a file first; that file is not encrypted, and no screen imports it.
+- If the app is closed at the very moment its session is renewed, the worker may have to sign in again.
+  No work is lost.
+- Raising an exception from the phone is not built; it was not in the request.
+- Supervisors cannot block phones: the matrix leaves that open.
+- Declared files that never arrive for held work stay listed as "on the way". Nothing removes them.
+- The Arabic wording of the new screens also needs the native review. It has been added to
+  [ARABIC_REVIEW.csv](ARABIC_REVIEW.csv); rows starting with `field:` are the field app.
+
+### To confirm
+
+- Accepting held work adds what is missing but never changes the job's status; somebody then moves the job.
+- An administrator may decide on held work they sent themselves; it is audited.
+- Readings and surveys cannot be edited. A wrong reading is followed by a new one.
+
+## What Phase 5 contains
+
+Migration `011_customer_portal.sql`. The architecture calls it 009; 009 and 010 were already used.
+
+| # | Requested | Built |
+| --- | --- | --- |
+| 1, 2 | Magic-link access, expiring and revocable | A link staff copy or email from the customer's page. Seven days by default, 30 at most. Only its hash is kept. Revoking it ends the visits it opened |
+| 3 | Separate session management | Own signing key, audience, cookie and session table; one hour by default (`PORTAL_SESSION_TTL_MINUTES`) |
+| 4, 5 | Live status, progress, technician updates | Status refreshed every 30 seconds; a timeline with technician names and no office notes |
+| 6 | Work reports | Answers, photos, signature, readings and approved extra work, once the job is finished; printable |
+| 7 | Approvals | Approve or decline extra work, with the price shown again before confirming |
+| 8 | Invoice and payment status | Read only; unpaid, part paid, paid, overdue and void are worked out by the server |
+| 9 | Service history | Finished and cancelled jobs |
+| 10 | Renewal and service requests | Customers send them; staff answer them under **Customer requests** |
+| 11 | Feedback | 1 to 5 and a comment, once per finished job; shown on the job to staff |
+
+**Security.** Every portal route is `/portal/v1/*` and carries `PortalGuard`; no staff guard runs on it.
+Requests take no customer or company ID: both come from the session, and a body that names one is
+refused. Every query filters by both, and a second, restrictive row-level security policy per customer
+repeats that in the database (`app.customer_id`). Records of others answer 404. The design is in
+[SECURITY_MODEL.md](SECURITY_MODEL.md).
+
+### Verification of Phase 5 (2026-12-22, local machine)
+
+| Check | Result |
+| --- | --- |
+| Lint, typecheck, build | Pass |
+| Unit, web, field, portal, integration, security and sync tests | 336 of 336 pass |
+| Portal security tests | Every `/portal/v1/*` route attacked across customers and companies; a route without an attack fails the run. Checked that removing the isolation makes them fail |
+| Browser journeys (Edge) | 17 of 17 pass, including a link opened on a phone-sized screen |
+| Docker image `web`; portal served by nginx | Builds; `/portal/` has its own headers and `/portal/v1` goes to the API |
+| CI on GitHub | **Not run**: committed locally, not pushed |
+| Real phones and real email delivery | **Not tested** |
+| Development database and running stack | Not touched; migration 011 is not applied to them |
+
+To run it, add `PORTAL_JWT_SECRET` (32 characters or more, different from `STAFF_JWT_SECRET`) to `.env`.
+The API and Docker Compose refuse to start without it.
+
+### Limits of Phase 5
+
+- **Invoices and payments can only be read.** Staff cannot create them until Phase 6, so the screen is
+  empty in real use.
+- **No quotations or contracts** (Phase 6, PO-20). A renewal is a kind of request.
+- **A link is the only factor.** Whoever holds it acts as the customer until it expires or is revoked.
+- **One portal identity per customer.** Contacts do not get their own links (PO-03).
+- A link is emailed only to the customer's address, not to a contact's. No SMS or WhatsApp.
+- Customers cannot upload files with a request, and requests have no message thread.
+- Staff are not notified of a new request or an approval; they see it on screen.
+
+### To confirm
+
+- **Only administrators and supervisors may give portal access** (`portal.manage`). Anyone holding a
+  link can approve work, so wider access would let someone approve their own extra work.
+- Requests are handled by the roles that can create a job.
+- A customer can approve any pending extra work, without staff approving first. Staff can still decide
+  it; the first decision stands (PO-19).
+- Portal emails carry English and Arabic text, as customers have no language setting.
+
 ## Scheduling rules (decided 2026-12-22)
 
 | Rule | Source |
@@ -170,14 +312,14 @@ Each has a working behaviour today. Changing one is a change request.
 | # | Question | Built as |
 | --- | --- | --- |
 | 1 | Should supervisors and dispatchers move or cancel jobs? (PO-17) | **Only an administrator can cancel.** Only administrators and the assigned field worker or surveyor can move a job |
-| 2 | Is customer approval of extra work needed, before or after staff approval? (PO-19) | Administrator or supervisor only, never the requester (an administrator may, and it is audited). Customer approval waits for Phase 5 |
+| 2 | Is customer approval of extra work needed, before or after staff approval? (PO-19) | Administrator or supervisor (never the requester, except an audited administrator), or the customer through the portal. The first decision stands |
 | 3 | May a job be completed while extra work is still pending? | Yes |
 | 4 | Should `050 123 4567` and `+971 50 123 4567` count as the same phone? | No: only spaces, punctuation and leading zeros are ignored. Needs a default country per company |
 | 5 | Do reports use the phone's time or the server's for actual start and finish? (PO-33) | Job start and finish use server time. The phone's time is kept on the history event |
 | 6 | Does finishing a job early free the rest of the booked time? | No |
 | 7 | Does a signature stay valid if answers or files change after signing? | Yes, for answers and files. Decided 2026-12-22: approved extra work, or a change to the description, asset or job type, ends it. So does reopening |
 | 8 | What may a field worker still see after a job ends? | The job stays visible while assigned; the customer record does not |
-| 9 | May a customer have several portal users? (PO-03) | Several contacts exist; portal users are not built. Decide before Phase 5 |
+| 9 | May a customer have several portal users? (PO-03) | Several contacts exist; the portal has one identity per customer |
 | 10 | Can a job need several visits? (PO-04) | No: one visit per job, one or more technicians |
 | 11 | Are uploaded files scanned for malware? (G-24) | No |
 | 12 | Which day starts the week for "completed this week"? | Monday, in the company's time zone |
@@ -193,7 +335,8 @@ Each has a working behaviour today. Changing one is a change request.
 - Job attachments pass through the API, not presigned storage links.
 - `docs/openapi.json` lists routes and request bodies but no response schemas.
 - The worker invitation test timed out once during Phase 1 and the cause was not found.
-- No customer portal sign-in exists yet. Staff routes reject tokens with another audience or key.
+- The browser journeys sign up ten companies, the app's limit per hour. A retried journey that signs
+  up again is refused.
 - `docs/CORE_FIELD_ARCHITECTURE.md` is saved as `CORE_FIELD_ARCHITECTURE.md.md`.
 - `docs/DEVELOPMENT_PLAN.md` and the table in `docs/DATABASE_SCHEMA.md` still show the earlier
   Phase 1 numbering.
@@ -204,7 +347,7 @@ Each has a working behaviour today. Changing one is a change request.
    To finish Phase 3: the Arabic review and acceptance.
 2. Confirm or change the defaults built for PO-02, PO-14, PO-15, PO-16, PO-17 and PO-22 ([ARCHITECTURE_DECISIONS.md](ARCHITECTURE_DECISIONS.md), end).
 3. Confirm the folder names `apps/backend` and `apps/admin-web`.
-4. Later technical proposals: ADR-022 to ADR-024 (Phase 4) and ADR-020 (Phase 6).
+4. Confirm ADR-022 to ADR-024 as built in Phase 4. ADR-020 (Phase 6) is still a proposal.
 5. Housekeeping: the architecture filename (R-02) and the default branch (R-03; the checkout is on `master`).
 
 ## Log
@@ -229,3 +372,6 @@ Each has a working behaviour today. Changing one is a change request.
 | 2026-12-22 | Phase 3 CI | `phase-3` pushed at `74d4221`; all three jobs passed |
 | 2026-12-22 | P3-08 Map and visit order | Position plot accepted; advisory straight-line visit order for a chosen technician |
 | 2026-12-22 | P3-03 screens, P3-07 availability | Team schedule screens; the board, booking dialog and calendar show leave and shifts; a journey in both languages |
+| 2026-12-22 | Phase 4 decisions | Seven days offline, held work to administrators and supervisors, rating with comment, no app PIN |
+| 2026-12-22 | Phase 4 field app | Migration 010, device registry, sync API, installable offline app, admin screens; verified as above. Committed with Phase 5, not pushed |
+| 2026-12-22 | Phase 5 customer portal | Migration 011, portal API and app, staff screens, security tests; verified as above. Committed with Phase 4, not pushed |

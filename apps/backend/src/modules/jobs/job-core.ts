@@ -1,5 +1,6 @@
 /** Reading, locking and recording jobs: shared by every service in this module. */
-import type { Permission } from '@core-field/shared-types';
+import type { JobScope, Permission } from '@core-field/shared-types';
+import { CLOCK_TOLERANCE_MS } from '@core-field/validation';
 import { sql } from 'kysely';
 import type { Principal } from '../../kernel/auth/principal.js';
 import { assignedJobIds, limitedTo } from '../../kernel/auth/scope.js';
@@ -11,11 +12,15 @@ import { FINISHED, type FormField } from '../workflows/form-fields.js';
 export type JobEventKind =
   | 'created' | 'updated' | 'rescheduled' | 'status_changed' | 'reopened' | 'assigned'
   | 'unassigned' | 'exception_raised' | 'exception_resolved' | 'form_response_saved'
-  | 'attachment_stored' | 'extra_work_requested' | 'extra_work_decided';
+  | 'attachment_stored' | 'extra_work_requested' | 'extra_work_decided'
+  | 'reading_recorded' | 'survey_recorded'
+  | 'held_work_submitted' | 'held_work_accepted' | 'held_work_rejected'
+  | 'feedback_received';
 
 export async function recordEvent(
   tx: Tx,
-  staff: Pick<Principal, 'tenantId' | 'userId'>,
+  /** A null user is the customer, acting through the portal. */
+  staff: { tenantId: string; userId: string | null },
   jobId: string,
   kind: JobEventKind,
   data: Record<string, unknown> = {},
@@ -81,6 +86,19 @@ export async function supersedeSignature(tx: Tx, jobId: string): Promise<boolean
     .where('job_id', '=', jobId).where('kind', '=', 'signature').where('superseded_at', 'is', null)
     .returning('id').execute();
   return ended.length > 0;
+}
+
+/** Marks an entry whose phone clock runs ahead of the server. It is recorded, never refused. */
+export const clockFlag = (occurredAt: string | undefined) =>
+  occurredAt && Date.parse(occurredAt) > Date.now() + CLOCK_TOLERANCE_MS ? { clockAhead: true } : {};
+
+/** What a customer signs for: the work, the equipment and the approved extra work (ADR-024). */
+export async function jobScope(
+  tx: Tx, job: { id: string; description: string | null; asset_id: string | null; job_type_id: string },
+): Promise<JobScope> {
+  const extraWork = await tx.selectFrom('extra_work').select(['id', 'amount'])
+    .where('job_id', '=', job.id).where('status', '=', 'approved').orderBy('id').execute();
+  return { description: job.description, assetId: job.asset_id, jobTypeId: job.job_type_id, extraWork };
 }
 
 export const timeRange = (start: Date, end: Date) => `[${start.toISOString()},${end.toISOString()})`;

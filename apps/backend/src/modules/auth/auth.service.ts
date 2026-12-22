@@ -3,6 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { StaffTokens } from '../../kernel/auth/access-token.js';
 import { type AuthTokenKind, consumeAuthToken } from '../../kernel/auth/auth-tokens.js';
 import { hashPassword, randomToken, sha256, verifyPassword } from '../../kernel/auth/crypto.js';
+import { type Cookies, deviceRevoked, presentedDevice, sessionEnd } from '../../kernel/auth/devices.js';
 import type { Principal } from '../../kernel/auth/principal.js';
 import { revokeSessionFamily, revokeUserSessions } from '../../kernel/auth/sessions.js';
 import { CONFIG, type Config } from '../../kernel/config.js';
@@ -41,6 +42,7 @@ export class AuthService {
     email: string,
     password: string,
     meta: RequestMeta,
+    cookies?: Cookies,
   ): Promise<IssuedSession> {
     const account = `login:account:${tenant.id}:${sha256(email.toLowerCase())}`;
     await this.redis.consume(`login:ip:${meta.ip}`, 50, 900);
@@ -77,9 +79,14 @@ export class AuthService {
         .forShare()
         .executeTakeFirst();
       if (!current) return null;
+      // A right password does not bring a revoked device back.
+      const device = await presentedDevice(tx, user.id, cookies);
+      if (device?.revoked_at) return 'revoked' as const;
       const familyId = randomUUID();
       const familyExpiresAt = new Date(Date.now() + this.config.SESSION_ABSOLUTE_TTL_DAYS * DAY);
-      const created = await this.createSession(tx, tenant.id, user.id, familyId, familyExpiresAt, meta);
+      const created = await this.createSession(
+        tx, tenant.id, user.id, familyId, familyExpiresAt, meta, device?.id ?? null,
+      );
       await this.audit.record(
         tx,
         tenant.id,
@@ -89,8 +96,9 @@ export class AuthService {
       return { ...created, familyId };
     });
     if (!session) throw invalidCredentials();
-
     await this.redis.reset(account);
+    if (session === 'revoked') throw deviceRevoked();
+
     return this.issue(tenant.id, user.id, session.familyId, session);
   }
 
@@ -99,6 +107,7 @@ export class AuthService {
     tenant: ResolvedTenant,
     refreshToken: string | undefined,
     meta: RequestMeta,
+    cookies?: Cookies,
   ): Promise<IssuedSession> {
     if (!refreshToken) throw unauthenticated();
 
@@ -127,8 +136,16 @@ export class AuthService {
             },
             meta,
           );
+          return null;
         }
-        return null;
+        return sessionEnd(tx, session.family_id);
+      }
+      // A session tied to a device is worth nothing without that device's credential.
+      if (session.device_id) {
+        const device = await presentedDevice(tx, session.user_id, cookies);
+        if (device?.id !== session.device_id || device.revoked_at) return null;
+        await tx.updateTable('user_devices').set({ last_seen_at: new Date() })
+          .where('id', '=', session.device_id).execute();
       }
       if (session.expires_at <= new Date() || session.family_expires_at <= new Date()) return null;
 
@@ -150,6 +167,7 @@ export class AuthService {
         session.family_id,
         session.family_expires_at,
         meta,
+        session.device_id,
       );
       await tx
         .updateTable('sessions')
@@ -160,6 +178,7 @@ export class AuthService {
     });
 
     if (!rotated) throw unauthenticated();
+    if (rotated instanceof AppError) throw rotated;
     return this.issue(tenant.id, rotated.userId, rotated.familyId, rotated);
   }
 
@@ -245,6 +264,7 @@ export class AuthService {
     familyId: string,
     familyExpiresAt: Date,
     meta: RequestMeta,
+    deviceId: string | null,
   ) {
     const refreshToken = randomToken();
     const refreshExpiresAt = new Date(
@@ -264,6 +284,7 @@ export class AuthService {
         revoked_reason: null,
         user_agent: meta.userAgent,
         ip_address: meta.ip,
+        device_id: deviceId,
       })
       .returning('id')
       .executeTakeFirstOrThrow();

@@ -6,6 +6,7 @@ import type { AppRequest } from '../request.js';
 import { TenantResolver } from '../tenant-resolver.js';
 import { ACCESS_KEY, type Access } from './access.js';
 import { StaffTokens } from './access-token.js';
+import { sessionEnd } from './devices.js';
 import { loadPrincipal } from './principal.js';
 
 /** Registered globally: resolves the tenant, authenticates staff and checks permissions. */
@@ -25,6 +26,9 @@ export class StaffGuard implements CanActivate {
       context.getClass(),
     ]);
     if (!access) throw forbidden();
+    // Customer routes carry their own guard, attached by the decorator that marks them. No
+    // staff token is read and no staff principal is ever set for them.
+    if (access.kind === 'portal' || access.kind === 'portal-public') return true;
 
     request.tenant = await this.tenants.resolve(request);
     if (access.kind === 'public') return true;
@@ -38,10 +42,12 @@ export class StaffGuard implements CanActivate {
     // The session's tenant must match the subdomain the request arrived on.
     if (claims.tenantId !== tenant.id) throw unauthenticated();
 
-    const principal = await this.db.withTenant(tenant.id, (tx) =>
-      loadPrincipal(tx, tenant.id, claims.userId, claims.sessionFamilyId),
-    );
-    if (!principal) throw unauthenticated();
+    const principal = await this.db.withTenant(tenant.id, async (tx) => {
+      const current = await loadPrincipal(tx, tenant.id, claims.userId, claims.sessionFamilyId);
+      if (current) return current;
+      // The token is genuine, so its holder may know why it stopped working.
+      throw (await sessionEnd(tx, claims.sessionFamilyId)) ?? unauthenticated();
+    });
     request.staff = principal;
 
     if (access.kind === 'permission' && !principal.permissions[access.permission]) {

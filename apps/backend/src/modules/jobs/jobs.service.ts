@@ -21,7 +21,7 @@ import type {
   UpdateJobDto,
 } from './dto.js';
 import {
-  activeAssignments, assertOpen, findJob, type Job, type JobEventKind, lockJob, lockPerson,
+  activeAssignments, assertOpen, clockFlag, findJob, type Job, type JobEventKind, lockJob, lockPerson,
   missingFormFields, recordEvent, supersedeSignature, timeRange,
 } from './job-core.js';
 
@@ -342,6 +342,7 @@ export class JobsService {
       from: { statusId: job.status_id, category: job.status.category },
       to: { statusId: dto.toStatusId, category: target },
       ...(dto.reason ? { reason: dto.reason.trim() } : {}),
+      ...clockFlag(dto.occurredAt),
     };
     await recordEvent(tx, staff, id, 'status_changed', data, dto.occurredAt);
     await this.audit.byStaff(tx, staff, target === 'cancelled' ? 'job.cancelled' : 'job.status_changed',

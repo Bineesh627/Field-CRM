@@ -6,12 +6,15 @@ import { AuditHistory } from '../features/audit.js';
 import { Calendar } from '../features/calendar.js';
 import { CustomerDetail, CustomerList } from '../features/customers.js';
 import { Dashboard } from '../features/dashboard.js';
+import { DeviceList } from '../features/devices.js';
 import { Dispatch } from '../features/dispatch.js';
 import { FormEditor, FormList } from '../features/forms.js';
 import { JobDetail } from '../features/job-detail.js';
 import { JobList } from '../features/jobs.js';
 import { LeadDetail, LeadList } from '../features/leads.js';
 import { MapView } from '../features/map.js';
+import { ServiceRequestList } from '../features/portal.js';
+import { ReviewDetail, ReviewList } from '../features/reviews.js';
 import { AttendancePage, LeavePage, ShiftsPage } from '../features/workforce.js';
 import { Settings } from '../features/settings.js';
 import { Roles, StaffList } from '../features/staff.js';
@@ -33,10 +36,12 @@ const NAV: Array<{ to: string; label: MessageKey; permission?: Permission }> = [
   { to: '/customers', label: 'nav.customers', permission: 'customer.view' },
   { to: '/assets', label: 'nav.assets', permission: 'asset.view' },
   { to: '/jobs', label: 'nav.jobs', permission: 'job.view' },
+  { to: '/requests', label: 'nav.requests', permission: 'job.create' },
   { to: '/dispatch', label: 'nav.dispatch', permission: 'job.assign' },
   { to: '/calendar', label: 'nav.calendar', permission: 'job.view' },
   { to: '/map', label: 'nav.map', permission: 'job.view' },
   { to: '/team/leave', label: 'nav.team', permission: 'staff.leave.request' },
+  { to: '/reviews', label: 'nav.reviews', permission: 'sync.review' },
   { to: '/workflows', label: 'nav.workflows', permission: 'template.manage' },
   { to: '/staff', label: 'nav.staff', permission: 'user.view' },
   { to: '/settings', label: 'nav.settings', permission: 'settings.manage' },
@@ -52,12 +57,15 @@ const SCREENS: Screen[] = [
   { path: '/assets/:id', permission: 'asset.view', element: <AssetDetail /> },
   { path: '/jobs', permission: 'job.view', element: <JobList /> },
   { path: '/jobs/:id', permission: 'job.view', element: <JobDetail /> },
+  { path: '/requests', permission: 'job.create', element: <ServiceRequestList /> },
   { path: '/dispatch', permission: 'job.assign', element: <Dispatch /> },
   { path: '/calendar', permission: 'job.view', element: <Calendar /> },
   { path: '/map', permission: 'job.view', element: <MapView /> },
   { path: '/team/leave', permission: 'staff.leave.request', element: <LeavePage /> },
   { path: '/team/shifts', permission: 'schedule.view', element: <ShiftsPage /> },
   { path: '/team/attendance', permission: 'staff.attendance.record', element: <AttendancePage /> },
+  { path: '/reviews', permission: 'sync.review', element: <ReviewList /> },
+  { path: '/reviews/:id', permission: 'sync.review', element: <ReviewDetail /> },
   { path: '/workflows', permission: 'template.manage', element: <WorkflowList /> },
   { path: '/workflows/:id', permission: 'template.manage', element: <WorkflowEditor /> },
   { path: '/job-types', permission: 'template.manage', element: <JobTypeList /> },
@@ -65,6 +73,7 @@ const SCREENS: Screen[] = [
   { path: '/forms/:id', permission: 'template.manage', element: <FormEditor /> },
   { path: '/staff', permission: 'user.view', element: <StaffList /> },
   { path: '/staff/roles', permission: 'user.view', element: <Roles /> },
+  { path: '/staff/devices', permission: 'device.revoke', element: <DeviceList /> },
   { path: '/settings', permission: 'settings.manage', element: <Settings section="company" /> },
   { path: '/settings/tax', permission: 'settings.manage', element: <Settings section="tax" /> },
   { path: '/settings/localization', permission: 'settings.manage', element: <Settings section="localization" /> },

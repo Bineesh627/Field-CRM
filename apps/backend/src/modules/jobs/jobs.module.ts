@@ -9,13 +9,15 @@ import { AssignmentsService } from './assignments.service.js';
 import { ExecutionController } from './execution.controller.js';
 import { ExecutionService } from './execution.service.js';
 import { ExtraWorkService } from './extra-work.service.js';
+import { FieldRecordsService } from './field-records.service.js';
+import { HeldWorkService } from './held-work.service.js';
 import { JobsController } from './jobs.controller.js';
 import { JobsService } from './jobs.service.js';
 
 @Module({
   imports: [AuditModule, CustomersModule, AssetsModule, UsersModule, WorkflowsModule, WorkforceModule],
   controllers: [JobsController, ExecutionController],
-  providers: [JobsService, AssignmentsService, ExecutionService, ExtraWorkService],
-  exports: [JobsService],
+  providers: [JobsService, AssignmentsService, ExecutionService, ExtraWorkService, FieldRecordsService, HeldWorkService],
+  exports: [JobsService, HeldWorkService, ExtraWorkService],
 })
 export class JobsModule {}

@@ -37,7 +37,7 @@ const open = (tenant: string | null, path = '/') =>
   );
 
 const EVERYONE = ['Dashboard', 'Customers', 'Equipment', 'Jobs', 'Calendar', 'Map', 'Team schedule'];
-const OFFICE = ['Dashboard', 'Leads', 'Customers', 'Equipment', 'Jobs', 'Dispatch', 'Calendar', 'Map', 'Team schedule', 'Staff and roles'];
+const OFFICE = ['Dashboard', 'Leads', 'Customers', 'Equipment', 'Jobs', 'Customer requests', 'Dispatch', 'Calendar', 'Map', 'Team schedule', 'Staff and roles'];
 
 afterEach(() => {
   cleanup();
@@ -58,8 +58,8 @@ describe('admin app', () => {
   });
 
   it.each([
-    ['tenant_admin', [...OFFICE.slice(0, 9), 'Configuration', 'Staff and roles', 'Settings', 'Audit history']],
-    ['supervisor', [...OFFICE, 'Audit history']],
+    ['tenant_admin', [...OFFICE.slice(0, 10), 'Held work', 'Configuration', 'Staff and roles', 'Settings', 'Audit history']],
+    ['supervisor', [...OFFICE.slice(0, 10), 'Held work', 'Staff and roles', 'Audit history']],
     ['dispatcher', OFFICE],
     ['field_worker', EVERYONE],
   ] as const)('shows %s only the screens it may use', async (role, links) => {

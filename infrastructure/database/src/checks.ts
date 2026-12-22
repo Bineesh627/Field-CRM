@@ -50,6 +50,17 @@ export const EXPECTED_API_GRANTS: Record<string, string> = {
   staff_shifts: 'SIU',
   staff_leave: 'SIU',
   staff_attendance: 'SIU',
+  user_devices: 'SIU',
+  job_readings: 'SI',
+  job_surveys: 'SI',
+  sync_reviews: 'SIU',
+  sync_review_files: 'SIU',
+  portal_links: 'SIU',
+  portal_sessions: 'SIUD',
+  invoices: 'S', // Phase 6 adds the staff writes
+  payments: 'S',
+  service_tickets: 'SIU',
+  job_feedback: 'SI',
   pgmigrations: '',
 };
 
@@ -59,12 +70,17 @@ interface TableRow {
   rls: boolean;
   forced: boolean;
   has_tenant: boolean;
+  names_customer: boolean;
   options: string[] | null;
 }
+
+/** Tables that reach a customer without a customer_id or job_id column of their own. */
+const ALSO_CUSTOMER_DATA = new Set(['customers', 'payments']);
 
 interface PolicyRow {
   table: string;
   policy: string;
+  permissive: boolean;
   roles: string[];
   using: string | null;
   check: string | null;
@@ -76,11 +92,13 @@ export async function checkRowLevelSecurity(db: ClientBase): Promise<string[]> {
     SELECT c.relname AS name, c.relkind AS kind, c.relrowsecurity AS rls,
            c.relforcerowsecurity AS forced, c.reloptions AS options,
            EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid
-                   AND a.attname = 'tenant_id' AND NOT a.attisdropped) AS has_tenant
+                   AND a.attname = 'tenant_id' AND NOT a.attisdropped) AS has_tenant,
+           EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid
+                   AND a.attname IN ('customer_id','job_id') AND NOT a.attisdropped) AS names_customer
     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public' AND c.relkind IN ('r','p','v','m')`);
   const { rows: policies } = await db.query<PolicyRow>(`
-    SELECT c.relname AS table, p.polname AS policy,
+    SELECT c.relname AS table, p.polname AS policy, p.polpermissive AS permissive,
            ARRAY(SELECT coalesce(r.rolname, 'public')::text FROM unnest(p.polroles) AS o(oid)
                  LEFT JOIN pg_roles r ON r.oid = o.oid) AS roles,
            pg_get_expr(p.polqual, p.polrelid) AS using,
@@ -111,8 +129,16 @@ export async function checkRowLevelSecurity(db: ClientBase): Promise<string[]> {
     }
     for (const extra of own) {
       if (extra.policy === tenantPolicy) continue;
+      // A restrictive policy can only take rows away.
+      if (!extra.permissive) continue;
       if (extra.roles.join() !== 'cf_provisioner') {
         violations.push(`${table.name}: policy ${extra.policy} widens access for ${extra.roles.join()}`);
+      }
+    }
+    if (table.names_customer || ALSO_CUSTOMER_DATA.has(table.name)) {
+      const portal = own.find((p) => p.policy === 'portal_customer');
+      if (!portal || portal.permissive || !portal.using?.includes('app.customer_id')) {
+        violations.push(`${table.name}: no restrictive portal_customer policy separates customers`);
       }
     }
   }

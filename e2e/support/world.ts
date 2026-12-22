@@ -50,6 +50,7 @@ export interface Workspace {
 export interface Caller {
   get: <T>(path: string) => Promise<T>;
   post: <T>(path: string, data: object) => Promise<T>;
+  put: <T>(path: string, data: object) => Promise<T>;
   status: (path: string) => Promise<number>;
 }
 
@@ -78,13 +79,15 @@ export async function createWorkspace(prefix: string): Promise<Workspace> {
     expect(login.status(), await login.text()).toBe(200);
     const { accessToken } = (await login.json()) as { accessToken: string };
     const headers = { ...host, Authorization: `Bearer ${accessToken}` };
+    const write = async <T>(method: 'post' | 'put', url: string, data: object) => {
+      const response = await context[method](url, { headers: { ...headers, [IDEMPOTENCY_HEADER]: randomUUID() }, data });
+      expect(response.ok(), await response.text()).toBe(true);
+      return response.json() as Promise<T>;
+    };
     return {
       get: async <T>(url: string) => (await context.get(url, { headers })).json() as Promise<T>,
-      post: async <T>(url: string, data: object) => {
-        const response = await context.post(url, { headers: { ...headers, [IDEMPOTENCY_HEADER]: randomUUID() }, data });
-        expect(response.ok(), await response.text()).toBe(true);
-        return response.json() as Promise<T>;
-      },
+      post: <T>(url: string, data: object) => write<T>('post', url, data),
+      put: <T>(url: string, data: object) => write<T>('put', url, data),
       status: async (url) => (await context.get(url, { headers })).status(),
     };
   }

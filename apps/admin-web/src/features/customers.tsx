@@ -10,6 +10,7 @@ import {
   PageHeader, Pager, TextArea,
 } from '../ui/index.js';
 import { useDebounced, useListState } from '../ui/list-state.js';
+import { PortalAccessCard } from './portal.js';
 import { JobDialog, StatusBadge } from './shared.js';
 
 export function CustomerList() {
@@ -240,6 +241,7 @@ function CustomerView({ customer }: { customer: Detail }) {
         )}
       </div>
       <div>
+        {can('portal.manage') && <PortalAccessCard customerId={customer.id} email={customer.email} archived={customer.archived} />}
         <Card title={t('customer.locations')} actions={editable && <Button variant="secondary" onClick={() => setEditing({ kind: 'location' })}>{t('customer.addLocation')}</Button>}>
           {!customer.locations.length && <Empty />}
           <ul className="plain">

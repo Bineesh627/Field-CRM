@@ -29,7 +29,7 @@ beforeAll(async () => {
 afterAll(() => t.close());
 
 const call = (route: Route, token?: string) =>
-  t.as(a.host, token)[route.method as 'get' | 'post' | 'put' | 'patch'](route.path.replace(':id', randomUUID()));
+  t.as(a.host, token)[route.method](route.path.replace(/:\w+/g, () => randomUUID()));
 
 describe('routes', () => {
   it('all declare who may call them', () => {
@@ -52,6 +52,18 @@ describe('routes', () => {
         'post /api/v1/signup/verify',
       ].sort(),
     );
+    // The one way into the portal. Everything else there needs the session it opens.
+    const portalOpen = routes.filter((r) => r.access?.kind === 'portal-public').map((r) => `${r.method} ${r.path}`);
+    expect(portalOpen).toEqual(['post /portal/v1/session']);
+  });
+
+  it('keep the staff and portal boundaries apart', () => {
+    const portalKinds = new Set(['portal', 'portal-public']);
+    const onPortal = routes.filter((r) => r.path.startsWith('/portal/'));
+    expect(onPortal.length).toBeGreaterThanOrEqual(16);
+    expect(onPortal.filter((r) => !portalKinds.has(r.access!.kind))).toEqual([]);
+    expect(onPortal.filter((r) => !r.path.startsWith('/portal/v1/'))).toEqual([]);
+    expect(routes.filter((r) => portalKinds.has(r.access!.kind) && !r.path.startsWith('/portal/'))).toEqual([]);
   });
 
   it('are denied when a new one declares nothing', async () => {
@@ -113,7 +125,7 @@ describe('role matrix', () => {
       .setAudience('portal')
       .setExpirationTime('5m')
       .sign(new TextEncoder().encode('a-separate-portal-signing-key-0123456789'));
-    for (const route of routes.filter((r) => r.access?.kind !== 'public')) {
+    for (const route of routes.filter((r) => r.access?.kind !== 'public' && r.access?.kind !== 'portal-public')) {
       for (const token of [undefined, portal]) {
         const response = await call(route, token).set(CSRF_HEADER, '1');
         expect(response.status, `${route.method} ${route.path}`).toBe(401);

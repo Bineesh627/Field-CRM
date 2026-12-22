@@ -132,9 +132,47 @@ Status: **requirements and plan**. No control is implemented yet. Source: Revisi
 ## 5. Stated limitations
 
 - Browser encryption does not protect against a compromised phone or active XSS (§4.1).
-- A revoked device that stays offline keeps its data until it reconnects or local retention expires.
+- A revoked device that stays offline keeps its data until it reconnects or local retention expires
+  (7 days, `OFFLINE_WINDOW_DAYS`). Retention runs on the phone, so it is applied when the app is opened.
 - A duplicate WhatsApp message is possible if a worker dies between sending and recording (Rev 3).
 - No country-specific privacy, tax or e-invoicing compliance is claimed.
+
+### Field app as built (Phase 4)
+
+| ID | How |
+| --- | --- |
+| SEC-19 | The access guard checks user and device on every request; revoking also ends the device's sessions |
+| SEC-32 | `/field/` has its own policy: no inline code, `img-src 'self' blob:` for the phone's own photos, camera allowed, microphone and location off |
+| SEC-37 | The access token is in memory only. Refresh token and device credential are HttpOnly cookies |
+| SEC-38 | Assigned jobs only, removed after 7 days offline, on revocation, on reassignment and at sign-out. The service worker caches the app's own files, never API answers |
+| SEC-39 | 256-bit random device secret in a SameSite=Strict cookie; the server keeps its SHA-256 |
+
+- Everything stored about jobs, plus photos and signatures, is encrypted with AES-GCM under a key the
+  browser will not export. That protects copied storage. **It does not protect a phone somebody else can
+  unlock**: the product owner chose no separate app PIN (2026-12-22), so a screen lock is required.
+- Photos are drawn again before they are stored, which removes location and camera details.
+- A sync first checks that the session belongs to the person whose work it is, so a shared phone never
+  sends one person's work as another's.
+- The file with unsent work that a blocked phone can save is **not encrypted**.
+
+### Customer portal as built (Phase 5)
+
+| ID | How |
+| --- | --- |
+| SEC-07 | Each query filters by the session's tenant and customer. Portal transactions also set `app.customer_id`, and a restrictive policy on every table with a `customer_id` or `job_id` limits it to that customer. `db:check` fails if a new such table has none |
+| SEC-13 | Portal routes are marked by a decorator that attaches `PortalGuard` with the metadata, so neither can exist alone. The staff guard reads nothing on them. Separate key (start-up refuses equal keys), audience, cookie and session table |
+| SEC-14 | Link and session are read on every request with the customer's archived state |
+| SEC-15 | Link and session lookups filter by tenant as well as hash |
+| SEC-16 | `cf_portal` is HttpOnly, Secure, SameSite=Strict, host-only, sent to `/portal/v1` only. Writes need the CSRF header and a matching Origin |
+
+- A link's token is random, travels in the URL fragment (never sent to the server or in a referrer),
+  is removed from the address bar at once, and is stored only as a SHA-256. For email the worker makes it
+  when sending, so it is never in the database or queue.
+- Unknown, expired and revoked links get the same answer. Exchange is limited to 30 per address in 15
+  minutes; requests to 10 per customer in an hour.
+- `/portal/` has its own policy: no inline code, camera, microphone and location off, no referrer.
+- **Not covered:** a forwarded or stolen link works until it expires or staff revoke it, and there is no
+  second factor. Uploaded files shown in a report are not scanned for malware (G-24).
 
 ## 6. Still to be decided
 

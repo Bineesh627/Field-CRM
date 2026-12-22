@@ -11,12 +11,14 @@ import {
 import { useDebounced, useListState } from '../ui/list-state.js';
 import { PAGE_SIZE } from '@core-field/validation';
 
-function StaffTabs() {
+export function StaffTabs() {
   const { t } = useI18n();
+  const { can } = useSession();
   const { pathname } = useLocation();
   return <Tabs label={t('nav.staff')} tabs={[
     { to: '/staff', label: t('staff.title'), current: pathname === '/staff' },
     { to: '/staff/roles', label: t('staff.roles'), current: pathname === '/staff/roles' },
+    ...(can('device.revoke') ? [{ to: '/staff/devices', label: t('device.title'), current: pathname === '/staff/devices' }] : []),
   ]} />;
 }
 

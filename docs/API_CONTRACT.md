@@ -162,31 +162,66 @@ Assigning and rescheduling answer 409 `ASSIGNEE_ON_LEAVE`, `ASSIGNEE_ON_BREAK` o
 `ASSIGNEE_OFF_SHIFT`. The dispatch board, calendar and map read the job list and
 `/availability`; no separate `/dispatch/*` routes exist.
 
-### Phase 4: field sync
+### Phase 4: field app and sync (as built)
 
-| Method and path | Permission | Flags |
+| Method and path | Permission | Notes |
 | --- | --- | --- |
-| `POST /devices`, `POST /devices/:id/revoke` | Staff; `device.revoke` | |
-| `GET /sync/bootstrap` | Assigned scope | Assigned jobs, forms and assets only |
-| `GET /sync/changes?cursor=` | Assigned scope | Includes removals after reassignment |
-| `GET /sync/reviews`, `POST /sync/reviews/:id/resolve` | To be decided (G-15) | |
+| `POST /devices` | `execution.edit` | Registers the calling phone, or renews it. Sets an HttpOnly cookie; only its hash is stored. Safe to repeat, so no key |
+| `GET /devices`, `POST /devices/:id/revoke` | `device.revoke` | Cursor; revoking ends the phone's sessions. I, audited |
+| `GET /sync/bootstrap` | `execution.edit` | The caller's assigned jobs with everything needed offline. At most 200, then `truncated` |
+| `GET, POST /jobs/:id/readings` | `execution.view`, `execution.edit` | I; the device generates the ID. Readings are never changed |
+| `GET, POST /jobs/:id/survey` | `execution.view`, `execution.edit` | I; one answer per job, also after completion. GET returns `{ "survey": null }` without one |
+| `POST /sync/reviews` | `execution.edit` | I; work that no longer fits its job. The device generates the ID |
+| `PUT /sync/reviews/:id/files/:fileId` | `execution.edit` | The submitter only; safe to repeat |
+| `GET /sync/reviews`, `/sync/reviews/:id`, `/sync/reviews/:id/files/:fileId` | `sync.review` | Cursor, `status`, `jobId` |
+| `POST /sync/reviews/:id/resolve` | `sync.review` | I, Ver; `decision` `accept` or `reject`; rejecting needs a `note`. Audited |
 
-Offline writes use the normal Phase 2 endpoints one at a time. No batch endpoint is proposed. See [OFFLINE_SYNC.md](OFFLINE_SYNC.md).
+**Offline writes use the ordinary job routes**, one at a time, each with its own key. There is no
+batch endpoint. There is also no `/sync/changes` feed: the full snapshot is small, always
+complete, and a job missing from it is no longer the caller's.
 
-### Phase 5: customer portal (`/portal/v1`)
+The `/sync` routes the phone uses need a registered device, otherwise 409 `DEVICE_NOT_REGISTERED`.
+A revoked phone gets 401 `DEVICE_REVOKED` on every route, including sign-in and refresh; a closed
+account gets 401 `ACCOUNT_DISABLED`.
+
+Changes to existing routes: a signature may carry `signedScope` and `signerName`. With a scope it is
+refused (409 `SIGNATURE_OUTDATED`) only if the description, equipment, job type or approved extra
+work changed; without one the older, stricter job version rule applies. A time from a phone whose
+clock is ahead is kept and flagged `clockAhead` on the history event.
+
+Accepting a review adds what the job still lacks, item by item. It never replaces an answer and never
+changes the status. Conflict codes added: `DEVICE_NOT_REGISTERED`, `READING_ID_REUSED`,
+`SURVEY_EXISTS`, `SIGNATURE_OUTDATED`, `REVIEW_ID_REUSED`, `REVIEW_INCOMPLETE`. Inside a review's
+`outcome` also `STATUS_NOT_CHANGED`, `ALREADY_ANSWERED` and `ALREADY_RECORDED`.
+
+### Phase 5: customer portal (`/portal/v1`, as built)
+
+Cookie `cf_portal`. Every write needs the CSRF header; flag I needs an `Idempotency-Key`. No request
+takes a customer or company ID. A record of another customer answers 404.
 
 | Method and path | Action | Flags |
 | --- | --- | --- |
-| `POST /session` | Exchange a magic link | Public, rate-limited; token in the body, not in logs |
-| `DELETE /session` | Sign out | |
-| `GET /jobs`, `/jobs/:id`, `/jobs/:id/report` | View own | |
+| `POST /session` | Exchange a magic link | Public, rate-limited; token in the body |
+| `GET /session`, `DELETE /session` | Who am I, sign out | |
+| `GET /jobs?state=active\|past`, `/jobs/:id` | Own jobs, status and timeline | |
+| `GET /jobs/:id/report`, `/jobs/:id/files/:fileId` | Work report of a finished job | |
+| `POST /jobs/:id/feedback` | Rate a finished job, once | I |
 | `GET /extra-work`, `POST /extra-work/:id/approve`, `/reject` | Decide own | I, Ver |
-| `POST /tickets`, `GET /tickets` | Own | I |
-| `GET /quotations`, `POST /quotations/:id/approve`, `/reject` | Decide own | I, Ver; phase depends on PO-20 |
-| `GET /invoices`, `/invoices/:id` | View own | Phase depends on PO-20 |
-| `GET /contracts`, `POST /contracts/:id/renewal-requests` | Own | I; phase depends on PO-20 |
+| `GET /invoices`, `/invoices/:id` | Issued invoices | |
+| `GET /assets` | Own equipment | |
+| `GET /requests`, `POST /requests` | Service and renewal requests | I |
 
-Staff issue and revoke links with `POST /api/v1/customers/:id/portal-links` and `POST /api/v1/portal-links/:id/revoke`. The permission for this is not defined in the architecture and is part of PO-17.
+Quotations and contracts wait for Phase 6 (PO-20).
+
+Staff routes (`/api/v1`, staff guard):
+
+| Method and path | Permission |
+| --- | --- |
+| `GET`, `POST /customers/:id/portal-links`; `POST /portal-links/:id/revoke` | `portal.manage` |
+| `GET /service-requests`, `PATCH /service-requests/:id` | `job.create` |
+| `GET /jobs/:id/feedback` | `execution.view` |
+
+Issuing a link takes no idempotency key: replaying would mean storing the link's token.
 
 ### Phase 6: commercial
 

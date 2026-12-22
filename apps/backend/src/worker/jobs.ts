@@ -1,14 +1,15 @@
 import type { Queue } from 'bullmq';
 import { sql } from 'kysely';
 import { issueAuthToken } from '../kernel/auth/auth-tokens.js';
-import { type Config, webUrl } from '../kernel/config.js';
-import type { Database } from '../kernel/database/database.js';
+import { randomToken, sha256 } from '../kernel/auth/crypto.js';
+import { type Config, portalUrl, webUrl } from '../kernel/config.js';
+import type { Database, Tx } from '../kernel/database/database.js';
 import { AuditService } from '../modules/audit/audit.service.js';
 import { LeadRecords } from '../modules/crm/lead-records.js';
 import { CustomersService } from '../modules/customers/customers.service.js';
 import { ImportProcessor } from '../modules/imports/import.processor.js';
 import type { Mailer } from '../modules/notifications/mailer.js';
-import { invitationMail, passwordResetMail } from '../modules/notifications/messages.js';
+import { invitationMail, passwordResetMail, portalLinkMail } from '../modules/notifications/messages.js';
 
 export interface WorkerDeps {
   config: Config;
@@ -97,6 +98,10 @@ export async function handleOutboxJob(deps: WorkerDeps, job: OutboxJob): Promise
       await importProcessor().run(tx, job.tenantId, importId);
       return null;
     }
+    if (event.topic === 'portal.link_requested') {
+      const { linkId } = event.payload as { linkId: string };
+      return portalMail(deps, tx, job.tenantId, linkId);
+    }
     const { userId } = event.payload as { userId: string };
     const user = await tx
       .selectFrom('users')
@@ -126,6 +131,31 @@ export async function handleOutboxJob(deps: WorkerDeps, job: OutboxJob): Promise
   if (mail) await deps.mailer.send(mail);
 }
 
+/**
+ * The link's token is made here, at sending time. A retry replaces it, so only the newest email
+ * works. A link revoked or expired while it waited is not sent.
+ */
+async function portalMail(deps: WorkerDeps, tx: Tx, tenantId: string, linkId: string) {
+  const link = await tx.selectFrom('portal_links as l')
+    .innerJoin('customers as c', (join) => join.onRef('c.tenant_id', '=', 'l.tenant_id').onRef('c.id', '=', 'l.customer_id'))
+    .innerJoin('tenants as t', 't.id', 'l.tenant_id')
+    .select(['l.sent_to', 'l.expires_at', 't.slug', 't.name', 't.timezone'])
+    .where('l.tenant_id', '=', tenantId)
+    .where('l.id', '=', linkId)
+    .where('l.revoked_at', 'is', null)
+    .where('l.expires_at', '>', new Date())
+    .where('c.archived_at', 'is', null)
+    .executeTakeFirst();
+  if (!link?.sent_to) return null;
+  const token = randomToken();
+  await tx.updateTable('portal_links').set({ token_hash: sha256(token) })
+    .where('tenant_id', '=', tenantId).where('id', '=', linkId).execute();
+  const until = new Intl.DateTimeFormat('en-GB', {
+    dateStyle: 'long', timeStyle: 'short', timeZone: link.timezone,
+  }).format(link.expires_at);
+  return portalLinkMail(link.sent_to, link.name, portalUrl(deps.config, link.slug, token), until);
+}
+
 /** Deletes expired keys, tokens, sessions and delivered events, one tenant at a time. */
 export async function cleanup(deps: Pick<WorkerDeps, 'config' | 'db'>, now = new Date()): Promise<void> {
   const daysAgo = (days: number) => new Date(now.getTime() - days * 86_400_000);
@@ -139,6 +169,7 @@ export async function cleanup(deps: Pick<WorkerDeps, 'config' | 'db'>, now = new
       // A whole family shares family_expires_at, so its rows leave together.
       await tx.deleteFrom('sessions').where('family_expires_at', '<', daysAgo(7)).execute();
       await tx.deleteFrom('outbox').where('published_at', '<', daysAgo(7)).execute();
+      await tx.deleteFrom('portal_sessions').where('expires_at', '<', daysAgo(7)).execute();
     });
   }
 }

@@ -1,15 +1,15 @@
-import { IsObject, IsString, Matches, MaxLength } from 'class-validator';
+import { IsArray, ArrayMaxSize, IsObject, IsString, Matches, MaxLength, ValidateNested } from 'class-validator';
+import { Type } from 'class-transformer';
 import {
-  ALLOWED_UPLOAD_TYPES, EXCEPTIONS, JOB_SORTS, MAX_UPLOAD_BYTES, PRIORITIES, type Priority,
+  ALLOWED_UPLOAD_TYPES, ATTACHMENT_KINDS, type AttachmentKind, EXCEPTIONS, JOB_SORTS, MAX_UPLOAD_BYTES, PRIORITIES, type Priority,
 } from '@core-field/validation';
 import {
-  Choice, field, Instant, QueryFlag, Text, Uuid, Version, Whole,
+  Choice, Decimal, field, Instant, QueryFlag, Text, Uuid, Version, Whole,
 } from '../../kernel/dto.js';
 import { SortedQuery } from '../../kernel/sorting.js';
 import { STATUS_CATEGORIES } from '../workflows/form-fields.js';
 
 export { EXCEPTIONS, PRIORITIES, type Priority };
-export const ATTACHMENT_KINDS = ['before', 'after', 'form', 'signature'] as const;
 
 export class CreateJobDto {
   @Uuid() customerId!: string;
@@ -98,10 +98,28 @@ export class SaveFormResponseDto {
   answers!: Record<string, unknown>;
 }
 
+const AMOUNT = /^\d{1,11}(\.\d{1,3})?$/;
+
+class SignedExtraWorkDto {
+  @Uuid() id!: string;
+  @field({}, { type: String, example: '150.00' }, IsString(), Matches(AMOUNT)) amount!: string;
+}
+
+/** The scope the phone showed, exactly as the server sent it. */
+export class SignedScopeDto {
+  @field({ nullable: true }, { type: String, maxLength: 4000 }, IsString(), MaxLength(4000))
+  description!: string | null;
+  @Uuid({ nullable: true }) assetId!: string | null;
+  @Uuid() jobTypeId!: string;
+  @field({}, { type: [SignedExtraWorkDto] }, IsArray(), ArrayMaxSize(200), ValidateNested({ each: true }),
+    Type(() => SignedExtraWorkDto))
+  extraWork!: SignedExtraWorkDto[];
+}
+
 export class RegisterAttachmentDto {
   /** Generated on the device, so a retry names the same file. */
   @Uuid() id!: string;
-  @Choice(ATTACHMENT_KINDS) kind!: (typeof ATTACHMENT_KINDS)[number];
+  @Choice(ATTACHMENT_KINDS) kind!: AttachmentKind;
   @Text(40, { optional: true }) fieldKey?: string;
   @Choice(ALLOWED_UPLOAD_TYPES) mimeType!: string;
   @Whole(1, MAX_UPLOAD_BYTES) size!: number;
@@ -112,12 +130,34 @@ export class RegisterAttachmentDto {
   @Instant() capturedAt!: string;
   /** For a signature: the job version the customer was shown. */
   @Whole(1, 2_147_483_647, { optional: true }) signedJobVersion?: number;
+  /**
+   * For a signature taken offline: what the customer was shown. With it, a change that left the
+   * scope and price alone does not spoil the signature. Without it the version must be current.
+   */
+  @field({ optional: true }, { type: SignedScopeDto }, ValidateNested(), Type(() => SignedScopeDto))
+  signedScope?: SignedScopeDto;
+  @Text(200, { optional: true }) signerName?: string;
+}
+
+export class ReadingDto {
+  /** Generated on the device, so a retry names the same reading. */
+  @Uuid() id!: string;
+  @Text(120) name!: string;
+  @Decimal(-999_999_999, 999_999_999) value!: number;
+  @Text(20, { optional: true }) unit?: string;
+  @Instant() capturedAt!: string;
+}
+
+export class SurveyDto {
+  @Whole(1, 5) rating!: number;
+  @Text(2000, { optional: true }) comment?: string;
+  @Instant() capturedAt!: string;
 }
 
 export class ExtraWorkDto {
   @Text(2000) description!: string;
 
-  @field({}, { type: String, example: '150.00' }, IsString(), Matches(/^\d{1,11}(\.\d{1,3})?$/), MaxLength(15))
+  @field({}, { type: String, example: '150.00' }, IsString(), Matches(AMOUNT), MaxLength(15))
   amount!: string;
 }
 

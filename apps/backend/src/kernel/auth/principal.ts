@@ -5,6 +5,8 @@ export interface Principal {
   userId: string;
   tenantId: string;
   sessionFamilyId: string;
+  /** Set when the session belongs to a registered field device. */
+  deviceId: string | null;
   name: string;
   email: string;
   roles: StaffRole[];
@@ -25,20 +27,14 @@ export async function loadPrincipal(
 ): Promise<Principal | null> {
   const user = await tx
     .selectFrom('users')
-    .select(['id', 'name', 'email'])
-    .where('id', '=', userId)
-    .where('active', '=', true)
-    .where((eb) =>
-      eb.exists(
-        eb
-          .selectFrom('sessions')
-          .select('sessions.id')
-          .whereRef('sessions.user_id', '=', 'users.id')
-          .where('sessions.family_id', '=', sessionFamilyId)
-          .where('sessions.revoked_at', 'is', null)
-          .where('sessions.expires_at', '>', new Date()),
-      ),
-    )
+    .innerJoin('sessions', 'sessions.user_id', 'users.id')
+    .select(['users.id', 'users.name', 'users.email', 'sessions.device_id'])
+    .where('users.id', '=', userId)
+    .where('users.active', '=', true)
+    .where('sessions.family_id', '=', sessionFamilyId)
+    .where('sessions.revoked_at', 'is', null)
+    .where('sessions.expires_at', '>', new Date())
+    .limit(1)
     .executeTakeFirst();
   if (!user) return null;
 
@@ -63,6 +59,7 @@ export async function loadPrincipal(
     userId: user.id,
     tenantId,
     sessionFamilyId,
+    deviceId: user.device_id,
     name: user.name,
     email: user.email ?? '',
     roles: [...roles],

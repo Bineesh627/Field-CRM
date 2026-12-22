@@ -10,17 +10,20 @@ that keeps tenants apart. See `docs/` for the architecture and `docs/PROGRESS.md
 |---|---|
 | `apps/backend` | NestJS API and BullMQ worker |
 | `apps/admin-web` | React admin app |
-| `apps/customer-portal`, `apps/field-pwa` | Empty until later phases |
+| `apps/field-pwa` | Field worker app: installable, works offline |
+| `apps/customer-portal` | Empty until Phase 5 |
 | `packages/shared-types`, `packages/validation` | Code shared by the API and the apps |
 | `infrastructure/database` | SQL migrations, role provisioning, database checks |
 | `infrastructure/docker` | Container images and nginx configuration |
-| `tests` | Integration and security tests (unit tests sit beside the source) |
+| `tests` | Integration, security and offline sync tests (unit tests sit beside the source) |
+| `e2e` | Browser journeys |
 
 ## Run it with Docker
 
 Requires Docker with Compose.
 
-1. Copy `.env.example` to `.env` and replace every `change-me` value.
+1. Copy `.env.example` to `.env` and replace every `change-me` value. `PORTAL_JWT_SECRET` must differ
+   from `STAFF_JWT_SECRET`; an existing `.env` needs it added.
 2. Start the stack:
 
 ```powershell
@@ -30,6 +33,10 @@ docker compose up --build -d
 3. Open http://localhost:8080 and sign up. The confirmation email appears in Mailpit at
    http://localhost:8025.
 4. Sign in at `http://<your-slug>.localhost:8080`.
+5. Field staff use `http://<your-slug>.localhost:8080/field/`. Installing the app, working offline and the
+   camera need HTTPS on any address other than `localhost`, so real phones need a TLS address.
+6. Customers use `http://<your-slug>.localhost:8080/portal/`. Open a customer, choose **Portal access**
+   and copy or email a link. No password is involved.
 
 The `migrate` service applies migrations and creates the runtime database logins before
 the API and worker start.
@@ -76,6 +83,13 @@ $env:DATABASE_URL = "postgres://cf_worker_login:<WORKER_DB_PASSWORD>@127.0.0.1:5
 npm run dev:web
 ```
 
+The field app has its own server at http://localhost:5174/field/. It has no service worker there; run
+`npm run build` and the Docker stack to try it offline.
+
+```powershell
+npm run dev:field
+```
+
 The admin app is then at http://localhost:5173. In development the API describes itself at
 `/api/v1/openapi.json`; a reviewed copy is in `docs/openapi.json`.
 
@@ -91,6 +105,17 @@ docker compose --profile test up -d postgres-test storage-test redis
 
 ```powershell
 npm test
+```
+
+Two parts can be run by themselves. The first drives the field app's sync engine against the real API
+while the network fails on purpose; the second runs both apps in a browser.
+
+```powershell
+npm run test:sync
+```
+
+```powershell
+npm run test:e2e
 ```
 
 Other checks:

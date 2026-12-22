@@ -1,6 +1,6 @@
 # Offline Sync Design
 
-Status: **planning document**. The API side (idempotency, versions, uploads) is built in Phases 1 and 2; the field app in Phase 4. Items marked **P** are proposed here. Issue IDs are defined in [ARCHITECTURE_DECISIONS.md](ARCHITECTURE_DECISIONS.md).
+Status: **built in Phase 4** (2026-12-22). The items marked **P** were proposed here and are built as described; section 10 says where the code differs from this design. Issue IDs are defined in [ARCHITECTURE_DECISIONS.md](ARCHITECTURE_DECISIONS.md).
 
 ## 1. Required behaviour
 
@@ -15,16 +15,16 @@ Status: **planning document**. The API side (idempotency, versions, uploads) is 
 
 | Store | Content | Rule |
 | --- | --- | --- |
-| Jobs | Today's assigned jobs | Minimum fields; removed after reassignment and once nothing is waiting |
+| Jobs | Own assigned jobs: overdue, the next 7 days, and those finished in the last 24 hours without customer details | Minimum fields; removed after reassignment and once nothing is waiting |
 | Forms | Form versions those jobs use | |
 | Assets | Assets on those jobs | Needed for offline scanning |
 | Outbox | Pending actions | Kept until acknowledged or resolved |
 | Blobs | Photos and signatures | Kept until the server reports `stored` |
 | Meta | Sync cursor, device label, last sync | No tokens, passwords or magic links |
 
-Each store is keyed by tenant and user (**P**), so a shared phone never sends one person's work as another. The app requests persistent storage. The local retention period depends on PO-06.
-
-"Today's jobs" is the architecture's wording. If workers may be offline longer than a day, more must be cached (PO-06).
+Each store is keyed by tenant and user (**P**), so a shared phone never sends one person's work as another. The app requests persistent storage. Local retention is 7 days (PO-06, `OFFLINE_WINDOW_DAYS`): after
+that, job and customer details are removed and nothing new can be started until the phone connects.
+Unsent work stays. Turning the phone's clock back does not extend the period.
 
 ## 3. Outbox
 
@@ -73,10 +73,10 @@ Keys are kept for at least 30 days and longer than the maximum offline period pl
 
 **Not covered by the architecture**
 
-- *Harmless version changes.* If a dispatcher edits a description while the worker is offline, the worker's status change gets 409. Proposed: if the job is still assigned to them and the transition is still valid, the app retries on the new version with a new key.
-- *Where held work lives.* There is no table for supervisor or storekeeper review (G-15). Proposed: one queue holding the original payload, reason, submitter and resolution (ADR-023).
+- *Harmless version changes.* If a dispatcher edits a description while the worker is offline, the worker's status change gets 409. Built: if the job is still assigned to them and the transition is still valid, the app retries on the new version with a new key.
+- *Where held work lives.* Built: one queue, `sync_reviews`, holding the original payload, reason, submitter and resolution (ADR-023).
 - *Reassigned jobs.* The worker may lose permission before their finished work arrives. The server must accept it into review rather than answer 404.
-- *Signature comparison.* Job version alone cannot show whether price or scope changed (C-08). Store a snapshot of what the customer saw.
+- *Signature comparison.* Job version alone cannot show whether price or scope changed (C-08). Built: a snapshot of what the customer saw is stored with the signature.
 
 ## 6. Attachments
 
@@ -124,3 +124,39 @@ Revocation needs a link between `sessions` and `user_devices`, which the schema 
 | Price changes after signing offline | Held for supervisor |
 | Phone clock wrong by hours | Flagged; server time also kept |
 | Two users share a phone | No cross-user upload |
+
+## 10. As built
+
+| Part | Where |
+| --- | --- |
+| Local database, capture rules, sync engine | `apps/field-pwa/src/engine` |
+| Service worker: the app's own files, Background Sync | `apps/field-pwa/src/sw.ts` |
+| Snapshot and review queue | `apps/backend/src/modules/sync` |
+| Device registry | `apps/backend/src/modules/devices`, `kernel/auth/devices.ts` |
+
+- **`synced` and `blocked` are not stored.** A confirmed action is deleted in the same transaction that
+  updates the job. "Blocked" is a property of the session, shown on every waiting item.
+- **Status shown to the worker.** A status the server has not confirmed always reads "not confirmed", and a
+  job finished only on the phone stays among the open jobs.
+- **One sync at a time**, also between tabs and the service worker (Web Locks). Each run starts by
+  checking the device; a connection belongs to one person and stops if the browser's session is someone else's.
+- **Retry delay** starts at 2 seconds, doubles to at most 5 minutes with a random part, and honours
+  `Retry-After`. "Sync now" and a restored connection skip the wait.
+- **Lost answers.** The request body and key are stored before sending, so a retry after a crash is the
+  same request. An answer that is not the API's own JSON (a hotel login page) counts as no answer.
+- **Uploads are not resumable in parts.** A photo is at most 1920 pixels and well under 1 MB, so an
+  interrupted one is sent again whole under the same ID. The same picture is refused twice per kind by
+  its SHA-256.
+- **Damaged uploads** are repeated up to five times, then the worker is asked.
+- **Work for a supervisor.** When a job was cancelled, finished or reassigned, all its waiting work goes to
+  the queue as one parcel with its files. The worker sees the decision and the note.
+- **Background Sync** works in Chromium browsers. Elsewhere, including iOS, work is sent while the app is open.
+
+### Test coverage
+
+| Section 9 test | Where |
+| --- | --- |
+| The full scenario in a browser: offline, closed, reopened, answers lost, repeated syncs, one of each event | `e2e/field-offline.spec.ts` |
+| Section 9 against the real API, with lost requests, lost answers, damaged bytes, login pages and outages on every write | `tests/sync/offline.spec.ts` |
+| Repeated writes, device rules, permissions, review decisions | `tests/integration/field-sync.spec.ts` |
+| Database upgrade with waiting work; one person's connection | `apps/field-pwa/src/engine/*.test.ts` |

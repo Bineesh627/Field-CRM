@@ -1,7 +1,7 @@
 /**
  * Starts the whole product for one run: a throwaway database, the built API and worker, a mail
- * sink and the built web app. It needs the test PostgreSQL and Redis:
- *   docker compose --profile test up -d postgres-test redis
+ * sink and the built web apps. It needs the test PostgreSQL, Redis and object storage:
+ *   docker compose --profile test up -d postgres-test storage-test redis
  * It never touches the development database.
  */
 import { type ChildProcess, spawn } from 'node:child_process';
@@ -68,10 +68,15 @@ export default async function setup() {
     PUBLIC_PORT: String(WEB_PORT),
     COOKIE_SECURE: 'false',
     STAFF_JWT_SECRET: 'test-only-staff-signing-secret-0123456789',
+    PORTAL_JWT_SECRET: 'test-only-portal-signing-secret-987654321',
     SMTP_HOST: '127.0.0.1',
     SMTP_PORT: String(SMTP_PORT),
     MAIL_FROM: 'no-reply@cf.test',
     OUTBOX_POLL_MS: '200',
+    S3_ENDPOINT: process.env['TEST_S3_ENDPOINT'] ?? 'http://127.0.0.1:58333',
+    S3_BUCKET: 'core-field-test',
+    S3_ACCESS_KEY: 'core-field-test',
+    S3_SECRET_KEY: 'test-only-storage-secret',
   };
   const node = (script: string, args: string[], cwd: string, extra: NodeJS.ProcessEnv) =>
     spawn(process.execPath, [script, ...args], { cwd, env: { ...env, ...extra }, stdio: ['ignore', 'ignore', 'inherit'] });

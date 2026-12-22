@@ -10,7 +10,7 @@ import { AppError } from './kernel/errors.js';
 import { LOGGER } from './kernel/logger.js';
 import { requestContext } from './kernel/request.js';
 
-const UPLOAD_ROUTE = /^\/api\/v1\/attachments\/[^/?]+\/content\/?(\?|$)/i;
+const UPLOAD_ROUTE = /^\/api\/v1\/(attachments\/[^/?]+\/content|sync\/reviews\/[^/?]+\/files\/[^/?]+)\/?(\?|$)/i;
 const IMPORT_ROUTE = /^\/api\/v1\/imports\/[^/?]+\/?(\?|$)/i;
 
 /** Large bodies are read only on the route that takes them. Anywhere else they stay unread. */

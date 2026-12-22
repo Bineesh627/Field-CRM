@@ -57,6 +57,7 @@ export async function startApp(overrides: Record<string, string> = {}) {
     BASE_DOMAIN,
     PUBLIC_SCHEME: 'http',
     STAFF_JWT_SECRET: 'test-only-staff-signing-secret-0123456789',
+    PORTAL_JWT_SECRET: 'test-only-portal-signing-secret-987654321',
     SMTP_HOST: 'unused.invalid',
     MAIL_FROM: 'no-reply@cf.test',
     S3_ENDPOINT: process.env['TEST_S3_ENDPOINT'] ?? 'http://127.0.0.1:58333',
@@ -81,7 +82,7 @@ export async function startApp(overrides: Record<string, string> = {}) {
 
   /** A request on a tenant subdomain, as a signed-in user when a token is given. */
   const as = (host: string, token?: string) => {
-    const send = (method: 'get' | 'post' | 'put' | 'patch', path: string) => {
+    const send = (method: 'get' | 'post' | 'put' | 'patch' | 'delete', path: string) => {
       const call = http()[method](path).set('Host', host);
       return token ? call.set('Authorization', `Bearer ${token}`) : call;
     };
@@ -90,6 +91,7 @@ export async function startApp(overrides: Record<string, string> = {}) {
       post: (path: string) => send('post', path),
       put: (path: string) => send('put', path),
       patch: (path: string) => send('patch', path),
+      delete: (path: string) => send('delete', path),
       /** A create with a fresh idempotency key. */
       create: (path: string, key: string = randomUUID()) =>
         send('post', path).set(IDEMPOTENCY_HEADER, key),

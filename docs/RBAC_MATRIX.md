@@ -103,6 +103,8 @@ Cells: `all`, `asg` (assigned records), `own` (own records), `-`. A **●** mark
 | `exception.view` | all | all | all | - | asg | asg | - | - |
 | `exception.raise` | all | - | all | - | asg | asg | - | - |
 | `exception.approve` | all | all | - | - | - | - | - | - |
+| `sync.review` | all | all | - | - | - | - | - | - |
+| `portal.manage` | all | all | - | - | - | - | - | - |
 
 ### Commercial, messaging and AI
 
@@ -156,6 +158,8 @@ The `schedule` and `staff` rows were approved on 2026-12-22 and moved to the cat
 
 `PortalPrincipal` carries no roles. `PortalGuard` allows a fixed list, and each query filters by the session's `customer_id`: `job.view`, `job_report.view`, `invoice.view`, `quotation.view`, `quotation.decide`, `extra_work.view`, `extra_work.decide`, `contract.view`, `contract.request_renewal`, `ticket.create`, `ticket.view`.
 
+Built in Phase 5: `session.view`, `session.end`, `job.view`, `job_report.view`, `extra_work.view`, `extra_work.decide`, `invoice.view`, `asset.view`, `ticket.view`, `ticket.create` (which covers renewals) and `feedback.create`. Quotation and contract actions wait for Phase 6.
+
 `ticket.view` is a proposal; Revision 4 states only submission, although §5.2 mentions customer-visible updates.
 
 ## 5. Questions for PO-17
@@ -167,7 +171,7 @@ The `schedule` and `staff` rows were approved on 2026-12-22 and moved to the cat
 5. **Does a surveyor's or worker's customer access end** when the job is finished or reassigned? Not stated.
 6. **Accounts.** May they issue and void invoices, and process refunds? §2.9 requires refunds to be separately authorised, so recording and refunding should perhaps not sit with one role.
 7. **Stock adjustments.** §8 says "post approved stock adjustments". Who approves: the storekeeper, or someone else?
-8. **Who else may** export reports, revoke devices, reopen jobs, reserve stock and manage tickets?
+8. **Who else may** export reports, revoke devices (built: administrators only), reopen jobs, reserve stock and manage tickets?
 9. **Self-approval** needs a recorded requester. `extra_work` and `quotations` have none (G-05).
 10. **`tenant_admin` self-approval.** The override is logged; must it also need a reason?
 

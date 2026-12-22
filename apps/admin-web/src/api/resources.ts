@@ -1,8 +1,9 @@
 /** Every endpoint the screens use. Screens call these; they never build a request themselves. */
 import type {
-  Asset, Attachment, Attendance, AuditEntry, Availability, Leave, Customer, CustomerDetail, DashboardSummary, ExtraWork, FormResponse,
-  FormTemplate, Job, JobEvent, JobType, Lead, LeadTimelineEntry, Page, RoleLabel, TaxRate,
-  TenantSettings, UserSummary, Workflow,
+  Asset, Attachment, Attendance, AuditEntry, Availability, Leave, Customer, CustomerDetail, DashboardSummary, Device, ExtraWork, FormResponse,
+  FormTemplate, Job, JobEvent, JobFeedback, JobType, Lead, LeadTimelineEntry, Page, PortalLink, Reading, RoleLabel,
+  ServiceRequest, Survey,
+  SyncReview, SyncReviewDetail, TaxRate, TenantSettings, UserSummary, Workflow,
 } from '@core-field/shared-types';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { api, apiBlob } from './client.js';
@@ -39,6 +40,8 @@ export const useAttachments = (id: string | null) =>
   useGet<Attachment[]>('jobs', id ? `${V1}/jobs/${id}/attachments` : null);
 export const useExtraWork = (id: string | null) =>
   useGet<ExtraWork[]>('jobs', id ? `${V1}/jobs/${id}/extra-work` : null);
+export const useReadings = (id: string) => useGet<Reading[]>('jobs', `${V1}/jobs/${id}/readings`);
+export const useSurvey = (id: string) => useGet<{ survey: Survey | null }>('jobs', `${V1}/jobs/${id}/survey`);
 export const downloadAttachment = (id: string) => apiBlob(`${V1}/attachments/${id}/content`);
 
 export const useWorkflows = () => useGet<Workflow[]>('workflows', `${V1}/workflows`);
@@ -53,6 +56,20 @@ export const useAvailability = (params: Params, enabled = true) =>
 export const useLeave = (params: Params) => useGet<Page<Leave>>('leave', withParams(`${V1}/leave`, params));
 export const useAttendance = (params: Params) =>
   useGet<Page<Attendance>>('attendance', withParams(`${V1}/attendance`, params));
+
+export const useDevices = (params: Params) => useGet<Page<Device>>('devices', withParams(`${V1}/devices`, params));
+/** Work held for a decision (`sync.review`). */
+export const useReviews = (params: Params) => useGet<Page<SyncReview>>('reviews', withParams(`${V1}/sync/reviews`, params));
+export const useReview = (id: string) => useGet<SyncReviewDetail>('reviews', at('sync/reviews', id));
+export const downloadHeldFile = (id: string, fileId: string) => apiBlob(`${V1}/sync/reviews/${id}/files/${fileId}`);
+
+/** Customer portal: links a customer signs in with, their requests and their ratings. */
+export const usePortalLinks = (customerId: string, enabled: boolean) =>
+  useGet<PortalLink[]>('portal-links', enabled ? `${V1}/customers/${customerId}/portal-links` : null);
+export const useServiceRequests = (params: Params) =>
+  useGet<Page<ServiceRequest>>('service-requests', withParams(`${V1}/service-requests`, params));
+export const useJobFeedback = (jobId: string, enabled: boolean) =>
+  useGet<{ feedback: JobFeedback | null }>('job-feedback', enabled ? `${V1}/jobs/${jobId}/feedback` : null);
 
 export const useUsers = (enabled: boolean) => useGet<UserSummary[]>('users', enabled ? `${V1}/users` : null);
 export const useRoleLabels = (enabled: boolean) =>
@@ -127,6 +144,13 @@ export const commands = {
   requestExtraWork: (id: string, body: unknown) => post(`jobs/${id}/extra-work`, body),
   decideExtraWork: (id: string, decision: 'approve' | 'reject', body: unknown) =>
     post(`extra-work/${id}/${decision}`, body),
+
+  issuePortalLink: (customerId: string, body: unknown) => post(`customers/${customerId}/portal-links`, body),
+  revokePortalLink: (id: string) => post(`portal-links/${id}/revoke`),
+  updateServiceRequest: (id: string, body: unknown) => patch(`service-requests/${id}`, body),
+
+  revokeDevice: (id: string) => post(`devices/${id}/revoke`),
+  resolveReview: (id: string, body: unknown) => post(`sync/reviews/${id}/resolve`, body),
 
   createWorkflow: (body: unknown) => post('workflows', body),
   updateWorkflow: (id: string, body: unknown) => put(`workflows/${id}`, body),

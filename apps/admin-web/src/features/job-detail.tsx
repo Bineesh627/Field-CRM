@@ -4,14 +4,15 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   commands, downloadAttachment, useAsset, useAttachments, useExtraWork, useFormResponse, useJob, useJobEvents,
-  useJobTypes, useWorkflows, useWrite,
+  useJobFeedback,
+  useJobTypes, useReadings, useSurvey, useWorkflows, useWrite,
 } from '../api/resources.js';
 import { useSession } from '../app/session.js';
 import { useI18n } from '../i18n/index.js';
 import {
   ActionForm, Badge, Button, Card, Checkbox, Dialog, Empty, ErrorNote, Field, Loaded, Ltr, PageHeader, Select, TextArea,
 } from '../ui/index.js';
-import { AssignDialog, isOpen, JobDialog, StatusBadge, usePeople } from './shared.js';
+import { AssignDialog, isOpen, JobDialog, saveFile, StatusBadge, usePeople } from './shared.js';
 
 export function JobDetail() {
   const { id = '' } = useParams();
@@ -35,8 +36,9 @@ function JobView({ job }: { job: Job }) {
     <div className="columns">
       <div>
         <Summary job={job} />
-        {can('execution.view') && <Execution job={job} />}
+        {can('execution.view') && <><Execution job={job} /><SiteRecords job={job} /></>}
         {can('extra_work.view') && <ExtraWorkCard job={job} />}
+        {can('execution.view') && <FeedbackCard job={job} />}
         <History job={job} />
       </div>
       <div>
@@ -183,10 +185,7 @@ function Execution({ job }: { job: Job }) {
   async function save(id: string, type: string) {
     setError(null);
     try {
-      const url = URL.createObjectURL(await downloadAttachment(id));
-      const link = Object.assign(document.createElement('a'), { href: url, download: `${id}.${type.split('/')[1]}` });
-      link.click();
-      URL.revokeObjectURL(url);
+      await saveFile(id, type, () => downloadAttachment(id));
     } catch (failure) {
       setError(failure);
     }
@@ -215,6 +214,44 @@ function Execution({ job }: { job: Job }) {
           ) : <Empty />)}
         </Loaded>
         <ErrorNote error={error} />
+      </Card>
+    </>
+  );
+}
+
+/** What the technician measured, and what the customer said. Recorded in the field app. */
+function SiteRecords({ job }: { job: Job }) {
+  const { t } = useI18n();
+  const { formatDateTime } = useSession();
+  const people = usePeople();
+  const readings = useReadings(job.id);
+  const survey = useSurvey(job.id);
+  return (
+    <>
+      <Card title={t('job.readings')}>
+        <Loaded query={readings}>
+          {(rows) => (rows.length ? (
+            <ul className="plain">
+              {rows.map((r) => (
+                <li key={r.id}>
+                  <div className="row"><bdi>{r.name}</bdi><strong><Ltr>{r.value} {r.unit}</Ltr></strong></div>
+                  <div className="hint">{formatDateTime(r.capturedAt)} · <bdi>{people.nameOf(r.recordedBy)}</bdi></div>
+                </li>
+              ))}
+            </ul>
+          ) : <Empty />)}
+        </Loaded>
+      </Card>
+      <Card title={t('job.survey')}>
+        <Loaded query={survey}>
+          {({ survey: answer }) => (answer ? (
+            <>
+              <p><strong>{t('survey.score', { n: answer.rating })}</strong></p>
+              {answer.comment && <p dir="auto">{answer.comment}</p>}
+              <p className="hint">{formatDateTime(answer.capturedAt)}</p>
+            </>
+          ) : <Empty />)}
+        </Loaded>
       </Card>
     </>
   );
@@ -277,6 +314,7 @@ function ExtraWorkCard({ job }: { job: Job }) {
                   <span><Ltr>{formatMoney(row.amount)}</Ltr> <Badge tone={row.status}>{t(`extra.${row.status}`)}</Badge></span>
                 </div>
                 <div className="hint"><bdi>{people.nameOf(row.requestedBy)}</bdi></div>
+                {row.decidedVia === 'portal' && <div className="hint">{t('extra.byCustomer')}</div>}
                 {row.status === 'pending' && can('extra_work.approve') && (row.requestedBy !== me.user.id || me.roles.includes('tenant_admin')) && (
                   <div className="actions">
                     {(['approve', 'reject'] as const).map((decision) => (
@@ -309,6 +347,22 @@ function ExtraWorkCard({ job }: { job: Job }) {
   );
 }
 
+/** What the customer thought of the finished job. Nothing shows until they have said. */
+function FeedbackCard({ job }: { job: Job }) {
+  const { t } = useI18n();
+  const { formatDateTime } = useSession();
+  const feedback = useJobFeedback(job.id, job.status.category === 'done');
+  const given = feedback.data?.feedback;
+  if (!given) return <ErrorNote error={feedback.error} />;
+  return (
+    <Card title={t('portal.feedback')}>
+      <strong>{t('survey.score', { n: given.rating })}</strong>
+      {given.comment && <p dir="auto">{given.comment}</p>}
+      <div className="hint">{formatDateTime(given.createdAt)}</div>
+    </Card>
+  );
+}
+
 function History({ job }: { job: Job }) {
   const { t, label } = useI18n();
   const { formatDateTime } = useSession();
@@ -320,12 +374,12 @@ function History({ job }: { job: Job }) {
         {(page) => (
           <ul className="plain">
             {page.items.map((event) => {
-              const data = event.data as { reason?: string; userId?: string };
+              const data = event.data as { reason?: string; userId?: string; by?: string };
               return (
                 <li key={event.id}>
                   <strong>{label('event', event.kind)}</strong>
                   {data.userId && <> · <bdi>{people.nameOf(data.userId)}</bdi></>}
-                  <div className="hint">{formatDateTime(event.at)} · <bdi>{people.nameOf(event.actorId) ?? t('audit.system')}</bdi></div>
+                  <div className="hint">{formatDateTime(event.at)} · <bdi>{people.nameOf(event.actorId) ?? t(data.by === 'customer' ? 'portal.customer' : 'audit.system')}</bdi></div>
                   {data.reason && <div dir="auto">{data.reason}</div>}
                 </li>
               );

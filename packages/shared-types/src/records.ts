@@ -1,7 +1,8 @@
 /** What the API returns for the records the web app works with. */
 import type {
   ExceptionKind, ExtraWorkStatus, FieldType, LeadStatus, Priority, RequiredField, StatusCategory,
-  TransitionPermission, ShiftType, LeaveType, LeaveStatus,
+  TransitionPermission, ShiftType, LeaveType, LeaveStatus, AttachmentKind, OperationType,
+  ReviewReason, ReviewStatus,
 } from '@core-field/validation';
 
 export interface Lead {
@@ -188,6 +189,8 @@ export interface ExtraWork {
   status: ExtraWorkStatus;
   requestedBy: string;
   decidedBy: string | null;
+  /** 'staff', or 'portal' when the customer decided. */
+  decidedVia: string | null;
   decidedAt: string | null;
   decisionNote: string | null;
   version: number;
@@ -281,3 +284,130 @@ export interface Availability {
   leave: Array<{ userId: string; startsAt: string; endsAt: string }>;
 }
 
+
+/** What the customer agreed to when signing. The phone sends back what the server gave it. */
+export interface JobScope {
+  description: string | null;
+  assetId: string | null;
+  jobTypeId: string;
+  /** Approved extra work only: a request nobody approved changes no price. */
+  extraWork: Array<{ id: string; amount: string }>;
+}
+
+export interface Reading {
+  id: string;
+  jobId: string;
+  assetId: string | null;
+  name: string;
+  value: number;
+  unit: string | null;
+  recordedBy: string;
+  capturedAt: string;
+}
+
+export interface Survey {
+  jobId: string;
+  rating: number;
+  comment: string | null;
+  recordedBy: string;
+  capturedAt: string;
+}
+
+export interface Device {
+  id: string;
+  userId: string;
+  userName: string;
+  label: string | null;
+  platform: string | null;
+  registeredAt: string;
+  lastSeenAt: string | null;
+  revokedAt: string | null;
+}
+
+/** One assigned job with the least a phone needs to carry it out without a connection. */
+export interface SyncJob {
+  id: string;
+  number: string;
+  version: number;
+  status: JobStatus;
+  workflowId: string;
+  typeName: string;
+  formTemplateId: string | null;
+  description: string | null;
+  priority: Priority;
+  startsAt: string | null;
+  endsAt: string | null;
+  exception: ExceptionKind | null;
+  completedAt: string | null;
+  scope: JobScope;
+  /** Null once the job has ended: the worker no longer needs them. */
+  customer: { name: string; phone: string | null } | null;
+  contact: { name: string; phone: string | null } | null;
+  site: { label: string | null; address: string | null; lat: number | null; lng: number | null } | null;
+  asset: { id: string; code: string; name: string | null; attributes: unknown; installedOn: string | null } | null;
+  answers: Record<string, unknown>;
+  answersVersion: number;
+  attachments: Array<{ id: string; kind: AttachmentKind; fieldKey: string | null; sha256: string; state: 'pending' | 'stored'; capturedAt: string }>;
+  extraWork: Array<{ id: string; description: string; amount: string; status: ExtraWorkStatus }>;
+  readings: Reading[];
+  surveyed: boolean;
+}
+
+export interface SyncSnapshot {
+  serverTime: string;
+  /** How long the phone may work, and keep this data, without reaching the server. */
+  offlineWindowDays: number;
+  jobs: SyncJob[];
+  /** More work was assigned than fits; the earliest jobs are here. */
+  truncated: boolean;
+  workflows: Workflow[];
+  forms: FormTemplate[];
+  /** The caller's own held work: still waiting, or decided lately. */
+  reviews: Array<{
+    id: string; jobId: string; jobNumber: string; reason: ReviewReason; status: ReviewStatus;
+    note: string | null; createdAt: string;
+  }>;
+}
+
+/** One captured action, kept as the worker made it. */
+export interface HeldOperation {
+  id: string;
+  type: OperationType;
+  capturedAt: string;
+  payload: Record<string, unknown>;
+}
+
+export interface HeldFile {
+  id: string;
+  kind: AttachmentKind;
+  fieldKey: string | null;
+  mimeType: string;
+  size: number;
+  sha256: string;
+  signerName: string | null;
+  capturedAt: string;
+  stored: boolean;
+}
+
+export interface SyncReview {
+  id: string;
+  jobId: string;
+  jobNumber: string;
+  submittedBy: string;
+  submittedByName: string;
+  reason: ReviewReason;
+  status: ReviewStatus;
+  /** False while files are still on their way from the phone. */
+  complete: boolean;
+  resolvedBy: string | null;
+  resolvedAt: string | null;
+  resolutionNote: string | null;
+  version: number;
+  createdAt: string;
+}
+
+export interface SyncReviewDetail extends SyncReview {
+  operations: HeldOperation[];
+  files: HeldFile[];
+  outcome: Array<{ id: string; type: OperationType; applied: boolean; reason?: string }> | null;
+}

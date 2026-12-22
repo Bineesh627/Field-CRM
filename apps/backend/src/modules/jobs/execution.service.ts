@@ -3,10 +3,13 @@ import { sha256 } from '../../kernel/auth/crypto.js';
 import type { Principal } from '../../kernel/auth/principal.js';
 import { Database, type Tx } from '../../kernel/database/database.js';
 import { AppError, invalid, notFound, versionConflict } from '../../kernel/errors.js';
+import { canonicalJson } from '../../kernel/idempotency.js';
 import { Storage } from '../../kernel/storage.js';
 import type { FormField } from '../workflows/form-fields.js';
 import type { RegisterAttachmentDto, SaveFormResponseDto } from './dto.js';
-import { assertOpen, findJob, formFields, missingFormFields, recordEvent } from './job-core.js';
+import {
+  assertOpen, clockFlag, findJob, formFields, type Job, jobScope, missingFormFields, recordEvent,
+} from './job-core.js';
 
 /** Form answers and the files that go with them. */
 @Injectable()
@@ -81,7 +84,7 @@ export class ExecutionService {
     if (dto.kind === 'signature') {
       if (dto.mimeType === 'application/pdf') throw invalid('A signature must be an image.');
       if (dto.signedJobVersion === undefined) throw invalid('Say which job version the customer signed.');
-      if (dto.signedJobVersion !== job.version) throw versionConflict(job.version, 'JOB_VERSION_CONFLICT');
+      await this.assertSignedScope(tx, job, dto.signedJobVersion, dto.signedScope);
       const signature = await tx.selectFrom('attachments').select(['id', 'upload_state'])
         .where('job_id', '=', jobId).where('kind', '=', 'signature').where('superseded_at', 'is', null).executeTakeFirst();
       if (signature?.upload_state === 'stored') {
@@ -105,6 +108,8 @@ export class ExecutionService {
         storage_key: `tenants/${staff.tenantId}/jobs/${jobId}/${dto.id}`,
         sha256: dto.sha256,
         signed_job_version: dto.kind === 'signature' ? dto.signedJobVersion! : null,
+        signed_scope: dto.kind === 'signature' && dto.signedScope ? JSON.stringify(dto.signedScope) : null,
+        signer_name: dto.kind === 'signature' ? (dto.signerName?.trim() ?? null) : null,
         superseded_at: null,
         uploaded_by: staff.userId,
         captured_at: dto.capturedAt,
@@ -114,19 +119,31 @@ export class ExecutionService {
     return attachmentView(row);
   }
 
+  /** A signature counts only for the scope and price the job still has (Revision 4 §4.3). */
+  private async assertSignedScope(
+    tx: Tx, job: Job, version: number, scope: RegisterAttachmentDto['signedScope'],
+  ): Promise<void> {
+    if (!scope) {
+      if (version !== job.version) throw versionConflict(job.version, 'JOB_VERSION_CONFLICT');
+      return;
+    }
+    const current = await jobScope(tx, job);
+    const comparable = (s: Pick<typeof current, 'description' | 'assetId' | 'jobTypeId' | 'extraWork'>) =>
+      canonicalJson({ ...s, extraWork: [...s.extraWork].sort((a, b) => (a.id < b.id ? -1 : 1)) });
+    if (version > job.version || comparable(scope) !== comparable(current)) {
+      throw new AppError(409, 'SIGNATURE_OUTDATED',
+        'The job changed after this was signed. Ask the customer to sign again.',
+        { current_version: job.version, scope: current });
+    }
+  }
+
   /**
    * Step two: the bytes are checked against what was declared before anything reaches
    * storage. The network call runs outside the database transaction.
    */
   async upload(staff: Principal, id: string, body: unknown, contentType: string | undefined) {
     const attachment = await this.db.withTenant(staff.tenantId, (tx) => this.find(tx, staff, id, 'execution.edit'));
-    if (!Buffer.isBuffer(body) || !body.length) {
-      throw new AppError(415, 'UNSUPPORTED_UPLOAD', 'Send the file itself as a JPEG, PNG, WebP or PDF body.');
-    }
-    const declared = contentType?.split(';')[0]?.trim().toLowerCase();
-    if (body.length !== attachment.size_bytes) throw rejected('size');
-    if (declared !== attachment.mime_type || detectType(body) !== attachment.mime_type) throw rejected('type');
-    if (sha256(body) !== attachment.sha256) throw rejected('checksum');
+    assertUpload(body, contentType, attachment);
     if (attachment.upload_state === 'stored') return attachmentView(attachment);
     if (attachment.superseded_at) throw outdatedSignature();
 
@@ -149,7 +166,9 @@ export class ExecutionService {
         // A parallel retry of the same bytes got there first.
         return attachmentView(current);
       }
-      await recordEvent(tx, staff, stored.job_id, 'attachment_stored', { attachmentId: id, kind: stored.kind });
+      await recordEvent(tx, staff, stored.job_id, 'attachment_stored', {
+        attachmentId: id, kind: stored.kind, ...clockFlag(stored.captured_at.toISOString()),
+      });
       return attachmentView(stored);
     });
   }
@@ -173,6 +192,20 @@ const outdatedSignature = () =>
 
 const rejected = (reason: 'size' | 'type' | 'checksum') =>
   new AppError(400, 'UPLOAD_REJECTED', 'The file does not match what was declared.', { reason });
+
+/** The bytes have to be exactly the file that was declared. */
+export function assertUpload(
+  body: unknown, contentType: string | undefined,
+  expected: { size_bytes: number; mime_type: string; sha256: string },
+): asserts body is Buffer {
+  if (!Buffer.isBuffer(body) || !body.length) {
+    throw new AppError(415, 'UNSUPPORTED_UPLOAD', 'Send the file itself as a JPEG, PNG, WebP or PDF body.');
+  }
+  const declared = contentType?.split(';')[0]?.trim().toLowerCase();
+  if (body.length !== expected.size_bytes) throw rejected('size');
+  if (declared !== expected.mime_type || detectType(body) !== expected.mime_type) throw rejected('type');
+  if (sha256(body) !== expected.sha256) throw rejected('checksum');
+}
 
 /** The real type, from the first bytes of the file. */
 export function detectType(body: Buffer): string | null {
@@ -202,11 +235,12 @@ function attachmentView(row: {
   id: string; job_id: string; kind: string; field_key: string | null; mime_type: string;
   size_bytes: number; sha256: string; upload_state: string; signed_job_version: number | null;
   superseded_at: Date | null; uploaded_by: string | null; captured_at: Date; received_at: Date;
+  signer_name: string | null;
 }) {
   return {
     id: row.id, jobId: row.job_id, kind: row.kind, fieldKey: row.field_key, mimeType: row.mime_type,
     size: row.size_bytes, sha256: row.sha256, state: row.upload_state,
-    signedJobVersion: row.signed_job_version, superseded: row.superseded_at !== null,
+    signedJobVersion: row.signed_job_version, signerName: row.signer_name, superseded: row.superseded_at !== null,
     uploadedBy: row.uploaded_by, capturedAt: row.captured_at.toISOString(),
     receivedAt: row.received_at.toISOString(),
   };

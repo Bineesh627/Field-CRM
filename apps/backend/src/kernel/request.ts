@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import type { Logger } from 'pino';
+import type { PortalPrincipal } from './auth/portal-token.js';
 import type { Principal } from './auth/principal.js';
 
 export interface ResolvedTenant {
@@ -12,6 +13,8 @@ export interface AppRequest extends Request {
   requestId: string;
   tenant?: ResolvedTenant | null;
   staff?: Principal;
+  /** Set only by the portal guard. A request never has both. */
+  portal?: PortalPrincipal;
 }
 
 export interface RequestMeta {

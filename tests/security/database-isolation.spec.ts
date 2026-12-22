@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { connect, inTenant, sqlState, startApp, type TestApp, type TestTenant } from '../support/harness.js';
@@ -37,6 +37,49 @@ async function fillRemainingTables(tenant: TestTenant): Promise<void> {
   await api.query(
     `INSERT INTO staff_leave (tenant_id,user_id,starts_at,ends_at,leave_type) VALUES ($1,$2,now(),now() + interval '1 day','annual')`, staff);
   await api.query(`INSERT INTO staff_attendance (tenant_id,user_id,check_in_at,source) VALUES ($1,$2,now(),'web')`, staff);
+  await api.query('COMMIT');
+  await fillPortalTables(tenant);
+}
+
+/** Phase 5 tables. The API may only read invoices and payments, so their owner writes those. */
+async function fillPortalTables(tenant: TestTenant): Promise<void> {
+  const t = tenant.id;
+  const owner = await connect(inject('database').migratorUrl);
+  await owner.query('BEGIN');
+  await owner.query(`SELECT set_config('app.tenant_id', $1, true)`, [t]);
+  const { rows } = await owner.query<{ id: string; customer_id: string }>('SELECT id, customer_id FROM jobs LIMIT 1');
+  const job = rows[0]!;
+  const invoice = await owner.query<{ id: string }>(
+    `INSERT INTO invoices (tenant_id,number,customer_id,job_id,currency,price_includes_tax,lines,subtotal,total,base_currency,base_total,issued_at)
+     VALUES ($1,1,$2,$3,'AED',false,'[]',100,100,'AED',100,now()) RETURNING id`,
+    [t, job.customer_id, job.id],
+  );
+  await owner.query(`INSERT INTO payments (tenant_id,invoice_id,amount,method) VALUES ($1,$2,10,'cash')`, [t, invoice.rows[0]!.id]);
+  await owner.query('COMMIT');
+  await owner.end();
+
+  await api.query('BEGIN');
+  await api.query(`SELECT set_config('app.tenant_id', $1, true)`, [t]);
+  const hash = () => createHash('sha256').update(randomUUID()).digest('hex');
+  const link = await api.query<{ id: string }>(
+    `INSERT INTO portal_links (tenant_id,customer_id,token_hash,expires_at,created_by)
+     VALUES ($1,$2,$3,now() + interval '1 day',$4) RETURNING id`,
+    [t, job.customer_id, hash(), tenant.adminId],
+  );
+  await api.query(
+    `INSERT INTO portal_sessions (tenant_id,customer_id,link_id,token_hash,expires_at)
+     VALUES ($1,$2,$3,$4,now() + interval '1 hour')`,
+    [t, job.customer_id, link.rows[0]!.id, hash()],
+  );
+  await api.query(
+    `INSERT INTO service_tickets (tenant_id,number,customer_id,category,subject,description)
+     VALUES ($1,1,$2,'service','s','d')`,
+    [t, job.customer_id],
+  );
+  await api.query(
+    `INSERT INTO job_feedback (tenant_id,job_id,customer_id,rating) VALUES ($1,$2,$3,5)`,
+    [t, job.id, job.customer_id],
+  );
   await api.query('COMMIT');
 }
 
@@ -84,6 +127,17 @@ async function fillFieldTables(tenant: TestTenant): Promise<void> {
     `INSERT INTO extra_work (tenant_id,job_id,description,amount,requested_by) VALUES ($1,$2,'d',1,$3)`,
     [t, job, tenant.adminId],
   );
+  const mine = [t, job, tenant.adminId];
+  await api.query(`INSERT INTO user_devices (tenant_id,user_id,device_key_hash) VALUES ($1,$2,'h')`, [t, tenant.adminId]);
+  await api.query(
+    `INSERT INTO job_readings (tenant_id,id,job_id,recorded_by,name,value,captured_at) VALUES ($1,gen_random_uuid(),$2,$3,'r',1,now())`, mine);
+  await api.query(`INSERT INTO job_surveys (tenant_id,job_id,recorded_by,rating,captured_at) VALUES ($1,$2,$3,5,now())`, mine);
+  const review = await one(
+    `INSERT INTO sync_reviews (tenant_id,id,job_id,submitted_by,reason,operations)
+     VALUES ($1,gen_random_uuid(),$2,$3,'worker_request','[]') RETURNING id`, mine);
+  await api.query(
+    `INSERT INTO sync_review_files (tenant_id,id,review_id,kind,mime_type,size_bytes,sha256,storage_key,captured_at)
+     VALUES ($1,gen_random_uuid(),$2,'before','image/jpeg',1,repeat('a',64),'k',now())`, [t, review]);
 }
 
 beforeAll(async () => {
@@ -117,7 +171,7 @@ describe('row-level security under the API login', () => {
   });
 
   it('has data for both tenants in every tenant table', async () => {
-    expect(tables.length).toBeGreaterThanOrEqual(32);
+    expect(tables.length).toBeGreaterThanOrEqual(38);
     for (const tenant of [a, b]) {
       await inTenant(api, tenant.id, async () => {
         for (const table of tables) {
@@ -262,6 +316,16 @@ describe('row-level security under the API login', () => {
           `INSERT INTO extra_work (tenant_id,job_id,description,amount,requested_by) VALUES ($1,$2,'d',1,$3)`,
           [a.id, theirs.job, a.adminId],
         ],
+        [
+          `INSERT INTO portal_links (tenant_id,customer_id,token_hash,expires_at,created_by)
+           VALUES ($1,$2,repeat('c',64),now() + interval '1 day',$3)`,
+          [a.id, theirs.customer, a.adminId],
+        ],
+        [
+          `INSERT INTO service_tickets (tenant_id,number,customer_id,category,subject,description)
+           VALUES ($1,99,$2,'service','s','d')`,
+          [a.id, theirs.customer],
+        ],
       ];
       for (const [text, values] of cases) {
         expect(await sqlState(api, text, values), text).toBe(FOREIGN_KEY);
@@ -285,6 +349,12 @@ describe('row-level security under the API login', () => {
         'UPDATE lead_activities SET activity_type = activity_type',
         'DELETE FROM jobs',
         'DELETE FROM customers',
+        'UPDATE job_feedback SET rating = 1',
+        'DELETE FROM job_feedback',
+        // Staff create these in Phase 6; until then nothing the API runs may change them.
+        'UPDATE invoices SET total = total',
+        'UPDATE payments SET amount = amount',
+        'DELETE FROM portal_links',
       ]) {
         expect(await sqlState(api, statement), statement).toBe(INSUFFICIENT_PRIVILEGE);
       }

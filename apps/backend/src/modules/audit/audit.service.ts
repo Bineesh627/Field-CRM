@@ -4,7 +4,10 @@ import type { AuditEntry, Page } from '@core-field/shared-types';
 import type { Tx } from '../../kernel/database/database.js';
 import type { RequestMeta } from '../../kernel/request.js';
 
-export type Actor = { type: 'user'; userId: string } | { type: 'system' };
+export type Actor =
+  | { type: 'user'; userId: string }
+  | { type: 'customer'; customerId: string }
+  | { type: 'system' };
 
 export interface AuditRecord {
   actor: Actor;
@@ -24,6 +27,7 @@ export class AuditService {
         tenant_id: tenantId,
         actor_type: record.actor.type,
         user_id: record.actor.type === 'user' ? record.actor.userId : null,
+        customer_id: record.actor.type === 'customer' ? record.actor.customerId : null,
         action: record.action,
         entity: record.entity,
         entity_id: record.entityId ?? null,

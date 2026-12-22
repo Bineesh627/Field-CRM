@@ -256,3 +256,10 @@ export function AssignDialog({ job: opened, replacing, day, onClose }: { job: Jo
     </Dialog>
   );
 }
+
+/** Downloads through the API, because the file needs the session to be read. */
+export async function saveFile(id: string, type: string, load: () => Promise<Blob>): Promise<void> {
+  const url = URL.createObjectURL(await load());
+  Object.assign(document.createElement('a'), { href: url, download: `${id}.${type.split('/')[1]}` }).click();
+  URL.revokeObjectURL(url);
+}

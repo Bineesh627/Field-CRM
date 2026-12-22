@@ -110,6 +110,18 @@ export const AUDIT_ACTIONS = [
   'leave.rejected',
   'leave.cancelled',
   'attendance.corrected',
+  'device.registered',
+  'device.revoked',
+  'sync_review.submitted',
+  'sync_review.accepted',
+  'sync_review.rejected',
+  'portal_link.created',
+  'portal_link.revoked',
+  'portal.signed_in',
+  'portal.signed_out',
+  'service_ticket.created',
+  'service_ticket.updated',
+  'job.feedback_received',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 export const AUDIT_ENTITIES = [
@@ -129,6 +141,11 @@ export const AUDIT_ENTITIES = [
   'shift',
   'leave',
   'attendance',
+  'device',
+  'sync_review',
+  'portal_link',
+  'portal_session',
+  'service_ticket',
 ] as const;
 
 /** A shift is time the person works, or a break inside it. */
@@ -140,3 +157,41 @@ export const LEAVE_STATUSES = ['pending', 'approved', 'rejected', 'cancelled'] a
 export type LeaveStatus = (typeof LEAVE_STATUSES)[number];
 /** The longest period one availability request may cover. */
 export const MAX_AVAILABILITY_DAYS = 62;
+
+/** Field app. The kinds of work a phone captures and sends later. */
+export const OPERATION_TYPES = [
+  'transition', 'answers', 'attachment', 'reading', 'extra_work', 'survey',
+] as const;
+export type OperationType = (typeof OPERATION_TYPES)[number];
+export const ATTACHMENT_KINDS = ['before', 'after', 'form', 'signature'] as const;
+export type AttachmentKind = (typeof ATTACHMENT_KINDS)[number];
+/** Why work waits for a person. The first three are found by the server, whatever the phone says. */
+export const REVIEW_REASONS = [
+  'job_cancelled', 'job_finished', 'job_reassigned', 'signature_outdated', 'worker_request',
+] as const;
+export type ReviewReason = (typeof REVIEW_REASONS)[number];
+export const REVIEW_STATUSES = ['open', 'accepted', 'rejected'] as const;
+export type ReviewStatus = (typeof REVIEW_STATUSES)[number];
+export const MAX_REVIEW_OPERATIONS = 200;
+/** A phone clock further out than this is pointed out. */
+export const CLOCK_TOLERANCE_MS = 5 * 60_000;
+
+/** Customer portal (Phase 5). */
+export const PORTAL_LINK_DEFAULT_DAYS = 7;
+export const PORTAL_LINK_MAX_DAYS = 30;
+export const TICKET_CATEGORIES = ['service', 'renewal'] as const;
+export type TicketCategory = (typeof TICKET_CATEGORIES)[number];
+export const TICKET_STATUSES = [
+  'open', 'assigned', 'in_progress', 'waiting_customer', 'resolved', 'closed',
+] as const;
+export type TicketStatus = (typeof TICKET_STATUSES)[number];
+/** What the office can move a request to from each status. Assignment arrives in Phase 6. */
+export const TICKET_MOVES: Record<TicketStatus, readonly TicketStatus[]> = {
+  open: ['in_progress', 'resolved', 'closed'],
+  assigned: ['in_progress', 'resolved', 'closed'],
+  in_progress: ['resolved', 'closed'],
+  waiting_customer: ['in_progress', 'resolved', 'closed'],
+  resolved: ['in_progress', 'closed'],
+  closed: [],
+};
+export type InvoiceState = 'unpaid' | 'part_paid' | 'paid' | 'overdue' | 'void';

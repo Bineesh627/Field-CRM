@@ -5,12 +5,21 @@ import { type AppRequest, requestMeta } from '../request.js';
 
 export const ACCESS_KEY = 'corefield:access';
 
+/** Everything a customer may do (docs/RBAC_MATRIX.md section 4). There are no portal roles. */
+export type PortalActionName =
+  | 'session.view' | 'session.end' | 'job.view' | 'job_report.view' | 'invoice.view'
+  | 'extra_work.view' | 'extra_work.decide' | 'asset.view' | 'ticket.view' | 'ticket.create'
+  | 'feedback.create';
+
 export type Access =
   | { kind: 'public' }
   | { kind: 'authenticated' }
-  | { kind: 'permission'; permission: Permission };
+  | { kind: 'permission'; permission: Permission }
+  // Customer routes. Declared only through portal-access.ts.
+  | { kind: 'portal'; action: PortalActionName }
+  | { kind: 'portal-public' };
 
-/** Every route declares one of these three. The guard denies a route that declares none. */
+/** Every staff route declares one of these three. The guard denies a route that declares none. */
 export const Public = () => SetMetadata(ACCESS_KEY, { kind: 'public' } satisfies Access);
 export const Authenticated = () =>
   SetMetadata(ACCESS_KEY, { kind: 'authenticated' } satisfies Access);

@@ -68,9 +68,17 @@ The architecture defines 52 tables. "Phase" is when the table is first needed.
 | `attachments` | Photos, form files, signatures | 2 | Signature uniqueness (C-07); approval context (C-08); size and MIME fields (G-24) |
 | `extra_work` | Extra charges needing approval | 2 | No requester or decider (G-05); approval chain unclear (C-11) |
 | `staff_shifts`, `staff_leave`, `staff_attendance` | Availability (§2.6) | 3 | Open check-ins not unique; default availability undefined (G-27) |
-| `user_devices` | Device registry (§4) | 4 | Link sessions to devices (G-03) |
+| `user_devices` | Device registry (§4) | 4 | Built: `sessions.device_id` links them (G-03) |
+| `job_readings`, `job_surveys` | Measurements and the customer's rating, append-only | 4 | Built; not in the architecture's SQL |
+| `sync_reviews`, `sync_review_files` | Work held for a decision (ADR-023) | 4 | Built (G-15) |
 
 ### Portal and tickets
+
+> **Phase 5 as built (2026-12-22):** `011_customer_portal.sql` creates `portal_links`, `portal_sessions`,
+> `invoices`, `payments` (both read-only to the API until Phase 6), `service_tickets` (no events table
+> yet) and `job_feedback`, adds `extra_work.decided_by_customer`, and adds a restrictive
+> `portal_customer` policy to every table with a `customer_id` or `job_id`. Rows 014 to 019 of the plan
+> below are superseded to that extent.
 
 | Table | Purpose | Phase | Must change before migration |
 | --- | --- | --- | --- |
@@ -110,7 +118,7 @@ Each needs a reviewed design in the phase shown. Names are placeholders.
 | Outbox for queue jobs | Reliable enqueue after commit | 1 | G-04 |
 | Import and export job records | CSV import (2), exports (6) | 2, 6 | G-16 |
 | Customer contacts and locations | §1.1 Customers module | 2 | G-13, PO-03, PO-21 |
-| Sync review queue | "Send to supervisor", "hold for storekeeper" | 4 | G-15 |
+| Sync review queue | "Send to supervisor" (built in 010), "hold for storekeeper" (with inventory) | 4, 6 | G-15 |
 | Renewal requests | Portal action | 6 | G-19 |
 | Contract visit consumption | §2.7 requires a unique record | 6 | G-10 |
 | Credit notes and refunds | §2.9 | 6 | G-08 |
@@ -146,7 +154,7 @@ The architecture permits renumbering when a repository already has applied migra
 | 010 | 008 + 015 | Jobs, assignments, events, responses, attachments, extra work | 2 | §2.1, §2.2 and §2.4 in the `CREATE`; `contract_id` without its key |
 | 011 | 016 | Transition policies, seeded for existing tenants | 2 | |
 | 012 | 017 | Shifts, leave, attendance | 3 | Built as `009_workforce.sql` |
-| 013 | 018 | Devices, session link, sync review queue | 4 | G-03, G-15 |
+| 013 | 018 | Devices, session link, sync review queue | 4 | Built as `010_field_sync.sql`, with readings, surveys and signed scope. G-03, G-15 |
 | 014 | 009 | Portal links and sessions | 5 | |
 | 015 | 020 | Tickets and events | 5 | G-06, G-12 |
 | 016 | part of 010 | Contracts, contract assets, visit consumption, `jobs.contract_id` keys | 6 | G-10 |

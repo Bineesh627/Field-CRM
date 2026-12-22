@@ -2,6 +2,7 @@ import { Body, Controller, HttpCode, Inject, Post, Req, Res, UseGuards } from '@
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { Authenticated, CurrentStaff, CurrentTenant, Meta, Public } from '../../kernel/auth/access.js';
+import type { Cookies } from '../../kernel/auth/devices.js';
 import type { Principal } from '../../kernel/auth/principal.js';
 import { CONFIG, type Config } from '../../kernel/config.js';
 import type { AppRequest, RequestMeta, ResolvedTenant } from '../../kernel/request.js';
@@ -26,10 +27,11 @@ export class AuthController {
   async login(
     @CurrentTenant() tenant: ResolvedTenant,
     @Body() body: LoginDto,
+    @Req() request: AppRequest,
     @Meta() meta: RequestMeta,
     @Res({ passthrough: true }) response: Response,
   ) {
-    return this.send(response, await this.auth.login(tenant, body.email, body.password, meta));
+    return this.send(response, await this.auth.login(tenant, body.email, body.password, meta, request.cookies as Cookies));
   }
 
   @Post('refresh')
@@ -42,8 +44,8 @@ export class AuthController {
     @Meta() meta: RequestMeta,
     @Res({ passthrough: true }) response: Response,
   ) {
-    const cookie = (request.cookies as Record<string, string> | undefined)?.[REFRESH_COOKIE];
-    return this.send(response, await this.auth.refresh(tenant, cookie, meta));
+    const cookies = request.cookies as Cookies;
+    return this.send(response, await this.auth.refresh(tenant, cookies?.[REFRESH_COOKIE], meta, cookies));
   }
 
   @Post('logout')

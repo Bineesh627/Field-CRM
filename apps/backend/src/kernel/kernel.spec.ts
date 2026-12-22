@@ -12,6 +12,7 @@ const env = {
   REDIS_URL: 'redis://localhost:6379',
   BASE_DOMAIN: 'corefield.app',
   STAFF_JWT_SECRET: 'x'.repeat(40),
+  PORTAL_JWT_SECRET: 'y'.repeat(40),
   SMTP_HOST: 'smtp.example',
   MAIL_FROM: 'no-reply@corefield.app',
 };
@@ -28,7 +29,7 @@ describe('environment validation', () => {
       attempt();
     } catch (error) {
       const message = (error as Error).message;
-      for (const name of ['DATABASE_URL', 'REDIS_URL', 'BASE_DOMAIN', 'STAFF_JWT_SECRET', 'SMTP_HOST']) {
+      for (const name of ['DATABASE_URL', 'REDIS_URL', 'BASE_DOMAIN', 'STAFF_JWT_SECRET', 'PORTAL_JWT_SECRET', 'SMTP_HOST']) {
         expect(message).toContain(name);
       }
       expect(message).not.toContain('secret-value');
@@ -49,10 +50,15 @@ describe('environment validation', () => {
       { PUBLIC_SCHEME: 'http' },
       { BASE_DOMAIN: 'localhost' },
       { STAFF_JWT_SECRET: 'change-me'.repeat(5) },
+      { PORTAL_JWT_SECRET: 'change-me'.repeat(5) },
     ]) {
       expect(() => loadConfig({ ...env, ...storage, NODE_ENV: 'production', ...unsafe }), JSON.stringify(unsafe)).toThrow();
     }
     expect(() => loadConfig({ ...env, ...storage, NODE_ENV: 'production' })).not.toThrow();
+  });
+
+  it('never lets portal sessions share the staff signing key', () => {
+    expect(() => loadConfig({ ...env, PORTAL_JWT_SECRET: env.STAFF_JWT_SECRET })).toThrow(/PORTAL_JWT_SECRET/);
   });
 
   it('keeps idempotency keys for at least 30 days', () => {

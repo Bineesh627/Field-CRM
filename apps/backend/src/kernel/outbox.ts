@@ -1,6 +1,6 @@
 import type { Tx } from './database/database.js';
 
-export type OutboxTopic = 'user.invited' | 'auth.password_reset' | 'import.requested';
+export type OutboxTopic = 'user.invited' | 'auth.password_reset' | 'import.requested' | 'portal.link_requested';
 
 /** Written in the same transaction as the change. Payloads carry IDs, never secrets. */
 export async function addToOutbox(

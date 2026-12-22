@@ -32,6 +32,17 @@ export class Database implements OnModuleDestroy {
     });
   }
 
+  /**
+   * For the customer portal. Besides the tenant, row-level security then shows only this
+   * customer's records. Both IDs come from the session row, never from the request.
+   */
+  withCustomer<T>(tenantId: string, customerId: string, work: (tx: Tx) => Promise<T>): Promise<T> {
+    return this.withTenant(tenantId, async (tx) => {
+      await setCustomer(tx, customerId);
+      return work(tx);
+    });
+  }
+
   async lookupTenant(slug: string): Promise<string | null> {
     const { rows } = await sql<{ id: string | null }>`select lookup_tenant(${slug}) as id`.execute(
       this.kysely,
@@ -66,4 +77,9 @@ export class Database implements OnModuleDestroy {
 
 export async function setTenant(tx: Tx, tenantId: string): Promise<void> {
   await sql`select set_config('app.tenant_id', ${tenantId}, true)`.execute(tx);
+}
+
+async function setCustomer(tx: Tx, customerId: string): Promise<void> {
+  if (!customerId) throw new Error('a portal transaction needs a customer');
+  await sql`select set_config('app.customer_id', ${customerId}, true)`.execute(tx);
 }

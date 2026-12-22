@@ -11,15 +11,17 @@
     "packages/validation",
     "infrastructure/database",
     "apps/backend",
-    "apps/admin-web"
+    "apps/admin-web",
+    "apps/field-pwa",
+    "apps/customer-portal"
   ],
   "scripts": {
     "build:packages": "npm run build -w @core-field/validation -w @core-field/shared-types -w @core-field/database",
-    "build": "npm run build:packages && npm run build -w @core-field/backend -w @core-field/admin-web",
-    "typecheck": "npm run build:packages && npm run typecheck -w @core-field/backend -w @core-field/admin-web && tsc -p tests/tsconfig.json && tsc -p e2e/tsconfig.json",
+    "build": "npm run build:packages && npm run build -w @core-field/backend -w @core-field/admin-web -w @core-field/field-pwa -w @core-field/customer-portal",
+    "typecheck": "npm run build:packages && npm run typecheck -w @core-field/backend -w @core-field/admin-web -w @core-field/field-pwa -w @core-field/customer-portal && tsc -p tests/tsconfig.json && tsc -p e2e/tsconfig.json",
     "lint": "npm run build:packages && eslint . --max-warnings=0",
     "test": "npm run build:packages && vitest run",
-    "test:unit": "npm run build:packages && vitest run --project unit --project web",
+    "test:unit": "npm run build:packages && vitest run --project unit --project web --project field --project portal",
     "test:integration": "npm run build:packages && vitest run --project integration",
     "test:security": "npm run build:packages && vitest run --project security",
     "db:migrate": "npm run build:packages && node --env-file-if-exists=.env infrastructure/database/dist/cli.js migrate",
@@ -28,6 +30,9 @@
     "dev:api": "npm run build && node --env-file-if-exists=.env apps/backend/dist/main.js",
     "dev:worker": "npm run build && node --env-file-if-exists=.env apps/backend/dist/worker.js",
     "dev:web": "npm run build:packages && npm run dev -w @core-field/admin-web",
+    "dev:field": "npm run build:packages && npm run dev -w @core-field/field-pwa",
+    "dev:portal": "npm run build:packages && npm run dev -w @core-field/customer-portal",
+    "test:sync": "npm run build:packages && vitest run --project sync",
     "test:e2e": "npm run build && playwright test"
   },
   "devDependencies": {

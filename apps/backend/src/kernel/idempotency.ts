@@ -26,6 +26,8 @@ export function canonicalJson(value: unknown): string {
 export interface IdempotentRequest {
   tenantId: string;
   principalId: string;
+  /** Staff when left out. */
+  principalType?: 'staff' | 'customer';
   key: string | undefined;
   method: string;
   path: string;
@@ -84,12 +86,18 @@ export class Idempotency {
       canonicalJson({ method: request.method, path: request.path, body: request.body }),
     );
 
-    return this.db.withTenant(tenantId, async (tx) => {
+    // A customer's write also runs under the customer boundary.
+    const transaction = <R>(work: (tx: Tx) => Promise<R>) =>
+      request.principalType === 'customer'
+        ? this.db.withCustomer(tenantId, principalId, work)
+        : this.db.withTenant(tenantId, work);
+    return transaction(async (tx) => {
       const claimed = await tx
         .insertInto('idempotency_keys')
         .values({
           tenant_id: tenantId,
           principal_id: principalId,
+          ...(request.principalType ? { principal_type: request.principalType } : {}),
           key,
           request_hash: hash,
           response_status: null,

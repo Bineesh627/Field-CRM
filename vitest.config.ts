@@ -30,12 +30,23 @@ export default defineConfig({
         test: { name: 'web', environment: 'jsdom', include: ['apps/admin-web/src/**/*.test.tsx'] },
       },
       {
+        test: { name: 'field', environment: 'jsdom', include: ['apps/field-pwa/src/**/*.test.{ts,tsx}'] },
+      },
+      {
+        test: { name: 'portal', environment: 'jsdom', include: ['apps/customer-portal/src/**/*.test.tsx'] },
+      },
+      {
         plugins: [decorators],
         test: { ...database, name: 'integration', include: ['tests/integration/**/*.spec.ts'] },
       },
       {
         plugins: [decorators],
         test: { ...database, name: 'security', include: ['tests/security/**/*.spec.ts'] },
+      },
+      {
+        // The field app's own engine against the real API, with the network failing on purpose.
+        plugins: [decorators],
+        test: { ...database, name: 'sync', include: ['tests/sync/**/*.spec.ts'] },
       },
     ],
   },

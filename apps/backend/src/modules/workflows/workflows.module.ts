@@ -8,6 +8,6 @@ import { WorkflowsService } from './workflows.service.js';
   imports: [AuditModule],
   controllers: [WorkflowsController],
   providers: [WorkflowsService, CatalogService],
-  exports: [CatalogService],
+  exports: [CatalogService, WorkflowsService],
 })
 export class WorkflowsModule {}

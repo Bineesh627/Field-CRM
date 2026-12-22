@@ -10,10 +10,13 @@ import { AuthModule } from './modules/auth/auth.module.js';
 import { CrmModule } from './modules/crm/crm.module.js';
 import { CustomersModule } from './modules/customers/customers.module.js';
 import { DashboardModule } from './modules/dashboard/dashboard.module.js';
+import { DevicesModule } from './modules/devices/devices.module.js';
 import { HealthController } from './modules/health/health.controller.js';
 import { ImportsModule } from './modules/imports/imports.module.js';
 import { JobsModule } from './modules/jobs/jobs.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
+import { PortalModule } from './modules/portal/portal.module.js';
+import { SyncModule } from './modules/sync/sync.module.js';
 import { TenantsModule } from './modules/tenants/tenants.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 import { WorkforceModule } from './modules/workforce/workforce.module.js';
@@ -39,6 +42,9 @@ export class AppModule {
         ImportsModule,
         DashboardModule,
         WorkforceModule,
+        DevicesModule,
+        SyncModule,
+        PortalModule,
       ],
       controllers: [HealthController],
       providers: [

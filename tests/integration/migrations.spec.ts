@@ -25,7 +25,7 @@ afterAll(async () => {
 });
 
 describe('migrations', () => {
-  it('applied 001 to 009 in order on a clean database', async () => {
+  it('applied 001 to 011 in order on a clean database', async () => {
     const { rows } = await owner.query('SELECT name FROM pgmigrations ORDER BY id');
     expect(rows.map((r) => r.name)).toEqual([
       '001_extensions_roles_rls',
@@ -37,6 +37,8 @@ describe('migrations', () => {
       '007_customers_leads_assets',
       '008_jobs_work_orders',
       '009_workforce',
+      '010_field_sync',
+      '011_customer_portal',
     ]);
   });
 
@@ -47,7 +49,7 @@ describe('migrations', () => {
   it('create no table from a later phase', async () => {
     const { rows } = await owner.query(
       `SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r'
-       AND relname IN ('contracts','invoices','payments','messages','ai_suggestions','portal_links')`,
+       AND relname IN ('contracts','quotations','messages','ai_suggestions')`,
     );
     expect(rows).toEqual([]);
   });
@@ -88,7 +90,7 @@ describe('upgrading a populated Phase 1 database', () => {
         ids.push(rows[0].id);
       }
 
-      expect(await migrate(urlOf(migratorUrl))).toHaveLength(3);
+      expect(await migrate(urlOf(migratorUrl))).toHaveLength(5);
       const { rows } = await db.query(
         `SELECT tenant_id, count(*)::int AS n FROM workflow_transitions GROUP BY tenant_id`,
       );

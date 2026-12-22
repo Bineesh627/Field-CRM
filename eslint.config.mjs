@@ -10,7 +10,11 @@ export default tseslint.config(
     languageOptions: {
       globals: globals.node,
       parserOptions: {
-        projectService: { allowDefaultProject: ['vitest.config.ts', 'playwright.config.ts', 'apps/admin-web/vite.config.ts'] },
+        projectService: { allowDefaultProject: [
+          'vitest.config.ts', 'playwright.config.ts', 'apps/admin-web/vite.config.ts',
+          'apps/field-pwa/vite.config.ts', 'apps/field-pwa/vite.sw.config.ts',
+          'apps/customer-portal/vite.config.ts',
+        ] },
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -20,7 +24,10 @@ export default tseslint.config(
       '@typescript-eslint/require-await': 'off',
     },
   },
-  { files: ['apps/admin-web/src/**'], languageOptions: { globals: globals.browser } },
+  {
+    files: ['apps/admin-web/src/**', 'apps/field-pwa/src/**', 'apps/customer-portal/src/**'],
+    languageOptions: { globals: globals.browser },
+  },
   {
     // Tests read untyped JSON from HTTP responses and database rows.
     files: ['tests/**', 'e2e/**', '**/*.spec.ts', '**/*.test.tsx'],

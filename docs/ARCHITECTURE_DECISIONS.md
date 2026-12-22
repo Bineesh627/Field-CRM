@@ -239,3 +239,34 @@ These product decisions are still open. Phase 1 could not be built without an an
 - An administrator may approve their own extra work request; the audit log records it.
 - "Assigned" scope means an active assignment on the job. A customer is reachable only
   through such a job while it is unfinished.
+
+### Decided for Phase 4 (2026-12-22, product owner)
+
+| ID | Decision |
+| --- | --- |
+| PO-06 | Seven days offline. After that the phone removes job and customer details and starts nothing new until it connects. Unsent work is never removed |
+| PO-17 (part) | Administrators and supervisors decide about held work: new permission `sync.review` |
+| PO-27 (part) | Customer survey: 1 to 5 plus an optional comment, and it can be skipped. KPI definitions stay open |
+| App lock | No separate PIN; the phone's own lock is relied on, and stored data is encrypted |
+
+### Built in Phase 4, awaiting your confirmation
+
+- **ADR-022, ADR-023 and ADR-024 are built as proposed.** The base version is filled in at first sending
+  and frozen; one queue takes held work; a signature stores the scope and price shown and is superseded,
+  not replaced. Stock holds join the queue with inventory (Phase 6).
+- PO-07 stays "off": no location is collected, and it is removed from photos.
+- PO-12: PWA only.
+- A harmless office change (such as a new time) does not stop the worker's next step: the app repeats it on
+  the new version with a new key, and points out what changed.
+- Accepting held work never changes a job's status. A person moves the job.
+- `GET /sync/changes` from the plan is not built; the snapshot replaces it.
+
+### Built in Phase 5, awaiting your confirmation
+
+| ID | Built as |
+| --- | --- |
+| PO-03 | One portal identity per customer; no portal users or per-contact links |
+| PO-17 (part) | `portal.manage` to administrators and supervisors only. Requests are handled with `job.create` |
+| PO-19 | The customer may approve or decline any pending extra work; staff still can. The first decision stands |
+| PO-20 | Invoices and payments exist as read-only tables. Quotations, contracts and creating invoices stay in Phase 6. Renewal is a request category |
+| Links | Seven days by default, 30 at most, usable more than once until then. Sessions last an hour and never outlive the link |

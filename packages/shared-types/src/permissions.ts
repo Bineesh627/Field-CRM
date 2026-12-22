@@ -50,6 +50,8 @@ const MATRIX = {
   'exception.view': ['all', 'all', 'all', '-', 'asg', 'asg', '-', '-'],
   'exception.raise': ['all', '-', 'all', '-', 'asg', 'asg', '-', '-'],
   'exception.approve': ['all', 'all', '-', '-', '-', '-', '-', '-'],
+  'sync.review': ['all', 'all', '-', '-', '-', '-', '-', '-'],
+  'portal.manage': ['all', 'all', '-', '-', '-', '-', '-', '-'],
 
   'quotation.view': ['all', 'all', 'all', 'all', '-', 'own', 'all', '-'],
   'quotation.edit': ['all', '-', '-', 'all', '-', '-', '-', '-'],

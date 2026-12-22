@@ -1,3 +1,4 @@
+import type { AttachmentKind, ReviewReason, ReviewStatus, TicketStatus } from '@core-field/validation';
 import type { ColumnType, Generated } from 'kysely';
 
 type Timestamp = ColumnType<Date, Date | string, Date | string>;
@@ -66,7 +67,8 @@ export interface Schema {
     family_expires_at: Timestamp;
     replaced_by: string | null;
     revoked_at: Timestamp | null;
-    revoked_reason: 'rotated' | 'logout' | 'reuse' | 'deactivated' | 'password_reset' | null;
+    revoked_reason: 'rotated' | 'logout' | 'reuse' | 'deactivated' | 'password_reset' | 'device_revoked' | null;
+    device_id: string | null;
     user_agent: string | null;
     ip_address: string | null;
     created_at: CreatedAt;
@@ -86,6 +88,7 @@ export interface Schema {
     tenant_id: string;
     at: CreatedAt;
     user_id: string | null;
+    customer_id: ColumnType<string | null, string | null | undefined, never>;
     actor_type: 'user' | 'customer' | 'system';
     action: string;
     entity: string;
@@ -336,6 +339,8 @@ export interface Schema {
     captured_at: Timestamp;
     received_at: CreatedAt;
     stored_at: Timestamp | null;
+    signed_scope: ColumnType<unknown, string | null, string | null>;
+    signer_name: string | null;
   };
   extra_work: {
     id: Generated<string>;
@@ -348,6 +353,7 @@ export interface Schema {
     decided_by: string | null;
     decided_at: Timestamp | null;
     decided_via: string | null;
+    decided_by_customer: Generated<string | null>;
     decision_note: string | null;
     version: Version;
     created_at: CreatedAt;
@@ -386,6 +392,155 @@ export interface Schema {
     check_out_at: Timestamp | null;
     source: 'mobile' | 'web' | 'admin';
     version: Version;
+    created_at: CreatedAt;
+  };
+  user_devices: {
+    id: Generated<string>;
+    tenant_id: string;
+    user_id: string;
+    device_key_hash: string;
+    device_label: string | null;
+    platform: string | null;
+    registered_at: CreatedAt;
+    last_seen_at: Timestamp | null;
+    revoked_at: Timestamp | null;
+    revoked_by: string | null;
+  };
+  job_readings: {
+    id: string;
+    tenant_id: string;
+    job_id: string;
+    asset_id: string | null;
+    name: string;
+    value: Decimal;
+    unit: string | null;
+    recorded_by: string;
+    captured_at: Timestamp;
+    received_at: CreatedAt;
+  };
+  job_surveys: {
+    tenant_id: string;
+    job_id: string;
+    rating: number;
+    comment: string | null;
+    recorded_by: string;
+    captured_at: Timestamp;
+    received_at: CreatedAt;
+  };
+  sync_reviews: {
+    id: string;
+    tenant_id: string;
+    job_id: string;
+    submitted_by: string;
+    device_id: string | null;
+    reason: ReviewReason;
+    operations: Json;
+    status: Generated<ReviewStatus>;
+    resolved_by: string | null;
+    resolved_at: Timestamp | null;
+    resolution_note: string | null;
+    outcome: ColumnType<unknown, string | null, string | null>;
+    version: Version;
+    created_at: CreatedAt;
+  };
+  sync_review_files: {
+    id: string;
+    tenant_id: string;
+    review_id: string;
+    kind: AttachmentKind;
+    field_key: string | null;
+    mime_type: string;
+    size_bytes: number;
+    sha256: string;
+    storage_key: string;
+    signed_job_version: number | null;
+    signed_scope: ColumnType<unknown, string | null, string | null>;
+    signer_name: string | null;
+    captured_at: Timestamp;
+    stored_at: Timestamp | null;
+  };
+  portal_links: {
+    id: Generated<string>;
+    tenant_id: string;
+    customer_id: string;
+    token_hash: string;
+    expires_at: Timestamp;
+    revoked_at: Timestamp | null;
+    revoked_by: string | null;
+    sent_to: string | null;
+    created_by: string;
+    created_at: CreatedAt;
+    last_used_at: Timestamp | null;
+  };
+  portal_sessions: {
+    id: Generated<string>;
+    tenant_id: string;
+    customer_id: string;
+    link_id: string;
+    token_hash: string;
+    expires_at: Timestamp;
+    revoked_at: Timestamp | null;
+    created_at: CreatedAt;
+    ip_address: string | null;
+    user_agent: string | null;
+  };
+  invoices: {
+    id: Generated<string>;
+    tenant_id: string;
+    number: Decimal;
+    customer_id: string;
+    job_id: string | null;
+    currency: string;
+    price_includes_tax: boolean;
+    lines: Json;
+    subtotal: Decimal;
+    tax: Decimal;
+    rounding_adjustment: Decimal;
+    total: Decimal;
+    base_currency: string;
+    fx_rate: Decimal;
+    fx_rate_at: Timestamp | null;
+    base_total: Decimal;
+    status: Generated<'pending' | 'paid' | 'void'>;
+    due_on: string | null;
+    issued_at: Timestamp | null;
+    created_at: CreatedAt;
+  };
+  payments: {
+    id: Generated<string>;
+    tenant_id: string;
+    invoice_id: string;
+    amount: Decimal;
+    method: string;
+    paid_at: CreatedAt;
+  };
+  service_tickets: {
+    id: Generated<string>;
+    tenant_id: string;
+    number: Decimal;
+    customer_id: string;
+    job_id: string | null;
+    asset_id: string | null;
+    category: 'service' | 'renewal';
+    subject: string;
+    description: string;
+    preferred_on: string | null;
+    priority: Generated<'low' | 'normal' | 'high' | 'urgent'>;
+    status: Generated<TicketStatus>;
+    assigned_to: string | null;
+    opened_at: CreatedAt;
+    resolved_at: Timestamp | null;
+    closed_at: Timestamp | null;
+    resolution_summary: string | null;
+    created_by: string | null;
+    version: Version;
+  };
+  job_feedback: {
+    tenant_id: string;
+    job_id: string;
+    customer_id: string;
+    rating: number;
+    comment: string | null;
     created_at: CreatedAt;
   };
 }

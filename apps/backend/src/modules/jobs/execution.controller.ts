@@ -7,9 +7,12 @@ import type { Principal } from '../../kernel/auth/principal.js';
 import { Database } from '../../kernel/database/database.js';
 import { Idempotency } from '../../kernel/idempotency.js';
 import type { AppRequest, RequestMeta } from '../../kernel/request.js';
-import { DecideExtraWorkDto, ExtraWorkDto, RegisterAttachmentDto, SaveFormResponseDto } from './dto.js';
+import {
+  DecideExtraWorkDto, ExtraWorkDto, ReadingDto, RegisterAttachmentDto, SaveFormResponseDto, SurveyDto,
+} from './dto.js';
 import { ExecutionService } from './execution.service.js';
 import { ExtraWorkService } from './extra-work.service.js';
+import { FieldRecordsService } from './field-records.service.js';
 
 const KEY = { name: 'Idempotency-Key', required: true };
 
@@ -23,6 +26,7 @@ export class ExecutionController {
     private readonly idempotency: Idempotency,
     private readonly execution: ExecutionService,
     private readonly extraWork: ExtraWorkService,
+    private readonly records: FieldRecordsService,
   ) {}
 
   @Get('jobs/:id/form-response')
@@ -82,6 +86,44 @@ export class ExecutionController {
       type: file.type,
       disposition: `attachment; filename="${file.id}.${file.type.split('/')[1]}"`,
     });
+  }
+
+  @Get('jobs/:id/readings')
+  @Requires('execution.view')
+  readings(@CurrentStaff() staff: Principal, @Param('id', ParseUUIDPipe) id: string) {
+    return this.db.withTenant(staff.tenantId, (tx) => this.records.listReadings(tx, staff, id));
+  }
+
+  @Post('jobs/:id/readings')
+  @Requires('execution.edit')
+  @ApiHeader(KEY)
+  addReading(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: ReadingDto,
+    @Req() request: AppRequest,
+    @Res({ passthrough: true }) response: Response,
+    @CurrentStaff() staff: Principal,
+  ) {
+    return this.idempotency.respond(request, response, 201, (tx) => this.records.addReading(tx, staff, id, body));
+  }
+
+  @Get('jobs/:id/survey')
+  @Requires('execution.view')
+  survey(@CurrentStaff() staff: Principal, @Param('id', ParseUUIDPipe) id: string) {
+    return this.db.withTenant(staff.tenantId, (tx) => this.records.survey(tx, staff, id));
+  }
+
+  @Post('jobs/:id/survey')
+  @Requires('execution.edit')
+  @ApiHeader(KEY)
+  addSurvey(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: SurveyDto,
+    @Req() request: AppRequest,
+    @Res({ passthrough: true }) response: Response,
+    @CurrentStaff() staff: Principal,
+  ) {
+    return this.idempotency.respond(request, response, 201, (tx) => this.records.addSurvey(tx, staff, id, body));
   }
 
   @Get('jobs/:id/extra-work')
