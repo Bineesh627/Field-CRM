@@ -35,7 +35,8 @@ const GOOD: Record<RequestableKind, object> = {
   service_recommendation: { service: 'Yearly cleaning', reason: 'The unit is old.', asset: null, confidence: 0.55, sources: ['customer:1'] },
   operational_insight: { title: 'More jobs', insight: 'More jobs were created than before.', action: 'Check the schedule.', confidence: 0.5, sources: ['metric:1'] },
 };
-const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+/** A day in Dubai, the company's zone, where it is already tomorrow while UTC still has its evening. */
+const inDays = (days: number) => new Date(Date.now() + 4 * 3_600_000 + days * 86_400_000).toISOString().slice(0, 10);
 
 beforeAll(async () => {
   t = await startApp(await meta.start());
