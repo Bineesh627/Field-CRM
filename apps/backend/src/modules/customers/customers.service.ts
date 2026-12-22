@@ -47,6 +47,8 @@ const CUSTOMER_COLUMNS = [
   'created_at',
 ] as const;
 
+const SORT_COLUMNS = { createdAt: 'created_at', name: 'name' } as const;
+
 @Injectable()
 export class CustomersService {
   constructor(private readonly audit: AuditService) {}
@@ -57,7 +59,7 @@ export class CustomersService {
     let select = tx
       .selectFrom('customers')
       .select(CUSTOMER_COLUMNS)
-      .orderBy('created_at', 'desc')
+      .orderBy(SORT_COLUMNS[query.sort ?? 'createdAt'], query.order ?? (query.sort === 'name' ? 'asc' : 'desc'))
       .orderBy('id')
       .offset(offset)
       .limit(fetch);

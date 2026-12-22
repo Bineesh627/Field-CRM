@@ -1,5 +1,7 @@
+import { CUSTOMER_SORTS } from '@core-field/validation';
 import { Transform } from 'class-transformer';
-import { Decimal, Email, Flag, PageQuery, Phone, Text, Version } from '../../kernel/dto.js';
+import { Decimal, Email, Flag, Phone, Text, Version } from '../../kernel/dto.js';
+import { SortedQuery } from '../../kernel/sorting.js';
 
 export class CreateCustomerDto {
   @Text(200) name!: string;
@@ -60,7 +62,7 @@ export class UpdateLocationDto {
   @Flag({ optional: true }) archived?: boolean;
 }
 
-export class CustomerQuery extends PageQuery {
+export class CustomerQuery extends SortedQuery(CUSTOMER_SORTS) {
   @Text(100, { optional: true }) q?: string;
 
   @Transform(({ value }: { value: unknown }) => (value === 'true' ? true : value === 'false' ? false : value))

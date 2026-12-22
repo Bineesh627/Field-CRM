@@ -18,13 +18,21 @@ export class MeController {
     return this.db.withTenant(staff.tenantId, async (tx) => {
       const tenant = await tx
         .selectFrom('tenants')
-        .select(['id', 'slug', 'name'])
+        .select(['id', 'slug', 'name', 'timezone', 'locale', 'currency', 'currency_decimals'])
         .where('id', '=', staff.tenantId)
         .executeTakeFirstOrThrow();
       const labels = await roleLabels(tx);
       return {
         user: { id: staff.userId, name: staff.name, email: staff.email },
-        tenant,
+        tenant: {
+          id: tenant.id,
+          slug: tenant.slug,
+          name: tenant.name,
+          timezone: tenant.timezone,
+          locale: tenant.locale,
+          currency: tenant.currency,
+          currencyDecimals: tenant.currency_decimals,
+        },
         roles: staff.roles,
         permissions: staff.permissions,
         roleLabels: Object.fromEntries(labels.map((l) => [l.role, l.label])) as Me['roleLabels'],

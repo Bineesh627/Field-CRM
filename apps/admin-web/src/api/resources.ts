@@ -1,0 +1,135 @@
+/** Every endpoint the screens use. Screens call these; they never build a request themselves. */
+import type {
+  Asset, Attachment, AuditEntry, Customer, CustomerDetail, DashboardSummary, ExtraWork, FormResponse,
+  FormTemplate, Job, JobEvent, JobType, Lead, LeadTimelineEntry, Page, RoleLabel, TaxRate,
+  TenantSettings, UserSummary, Workflow,
+} from '@core-field/shared-types';
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { api, apiBlob } from './client.js';
+import { type Params, useAll, useGet, useWrite, withParams } from './hooks.js';
+
+const V1 = '/api/v1';
+const at = (path: string, id: string | null) => (id ? `${V1}/${path}/${id}` : null);
+
+export const useDashboard = () => useGet<DashboardSummary>('dashboard', `${V1}/dashboard`);
+
+export const useLeads = (params: Params) => useGet<Page<Lead>>('leads', withParams(`${V1}/leads`, params));
+export const useLead = (id: string | null) => useGet<Lead>('leads', at('leads', id));
+export const useLeadActivities = (id: string) =>
+  useAll<LeadTimelineEntry>('leads', `${V1}/leads/${id}/activities`);
+
+export const useCustomers = (params: Params, enabled = true) =>
+  useGet<Page<Customer>>('customers', enabled ? withParams(`${V1}/customers`, params) : null);
+export const useCustomer = (id: string | null) => useGet<CustomerDetail>('customers', at('customers', id));
+
+export const useAssets = (params: Params, enabled = true) =>
+  useGet<Page<Asset>>('assets', enabled ? withParams(`${V1}/assets`, params) : null);
+export const useAsset = (id: string | null) => useGet<Asset>('assets', at('assets', id));
+
+export const useJobs = (params: Params, enabled = true) =>
+  useGet<Page<Job>>('jobs', enabled ? withParams(`${V1}/jobs`, params) : null);
+export const useJob = (id: string | null) => useGet<Job>('jobs', at('jobs', id));
+/** Every job matching the filter, for the board, calendar and map. */
+export const useJobRange = (params: Params, enabled = true) =>
+  useAll<Job>('jobs', enabled ? `${V1}/jobs` : null, params);
+export const useJobEvents = (id: string) => useAll<JobEvent>('jobs', `${V1}/jobs/${id}/events`);
+export const useFormResponse = (id: string | null) =>
+  useGet<FormResponse>('jobs', id ? `${V1}/jobs/${id}/form-response` : null);
+export const useAttachments = (id: string | null) =>
+  useGet<Attachment[]>('jobs', id ? `${V1}/jobs/${id}/attachments` : null);
+export const useExtraWork = (id: string | null) =>
+  useGet<ExtraWork[]>('jobs', id ? `${V1}/jobs/${id}/extra-work` : null);
+export const downloadAttachment = (id: string) => apiBlob(`${V1}/attachments/${id}/content`);
+
+export const useWorkflows = () => useGet<Workflow[]>('workflows', `${V1}/workflows`);
+export const useJobTypes = () => useGet<JobType[]>('job-types', `${V1}/job-types`);
+export const useForms = () => useGet<FormTemplate[]>('forms', `${V1}/form-templates`);
+export const useForm = (id: string | null) => useGet<FormTemplate>('forms', at('form-templates', id));
+export const useIndustryTemplates = () =>
+  useGet<Array<{ key: string; name: string }>>('industry-templates', `${V1}/industry-templates`);
+
+export const useUsers = (enabled: boolean) => useGet<UserSummary[]>('users', enabled ? `${V1}/users` : null);
+export const useRoleLabels = (enabled: boolean) =>
+  useGet<RoleLabel[]>('role-labels', enabled ? `${V1}/role-labels` : null);
+export const useSettings = () => useGet<TenantSettings>('settings', `${V1}/settings`);
+export const useTaxRates = () => useGet<TaxRate[]>('tax-rates', `${V1}/tax-rates`);
+
+export function useAuditLog(filter: Params) {
+  return useInfiniteQuery({
+    queryKey: ['audit', filter],
+    queryFn: ({ pageParam }) =>
+      api<Page<AuditEntry>>('GET', withParams(`${V1}/audit-log`, { ...filter, limit: 25, cursor: pageParam })),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+  });
+}
+
+/** Account actions before anyone is signed in. */
+export const publicApi = {
+  signup: (body: unknown) => api('POST', `${V1}/signup`, { body }),
+  verifySignup: (token: string) => api<{ loginUrl: string }>('POST', `${V1}/signup/verify`, { body: { token } }),
+  forgotPassword: (email: string) => api('POST', `${V1}/auth/password/forgot`, { body: { email } }),
+  setPassword: (purpose: 'password/reset' | 'invitation/accept', token: string, password: string) =>
+    api('POST', `${V1}/auth/${purpose}`, { body: { token, password } }),
+};
+
+const post = (path: string, body?: unknown) => ({ method: 'POST' as const, path: `${V1}/${path}`, body });
+const patch = (path: string, body: unknown) => ({ method: 'PATCH' as const, path: `${V1}/${path}`, body });
+const put = (path: string, body: unknown) => ({ method: 'PUT' as const, path: `${V1}/${path}`, body });
+
+/** The commands, as data for useWrite. */
+export const commands = {
+  createLead: (body: unknown) => post('leads', body),
+  updateLead: (id: string, body: unknown) => patch(`leads/${id}`, body),
+  assignLead: (id: string, version: number, userId: string | null) => put(`leads/${id}/assignee`, { version, userId }),
+  followUpLead: (id: string, version: number, at_: string | null) => put(`leads/${id}/follow-up`, { version, at: at_ }),
+  logLeadActivity: (id: string, body: unknown) => post(`leads/${id}/activities`, body),
+  convertLead: (id: string, body: unknown) => post(`leads/${id}/convert`, body),
+
+  createCustomer: (body: unknown) => post('customers', body),
+  updateCustomer: (id: string, body: unknown) => patch(`customers/${id}`, body),
+  archiveCustomer: (id: string, version: number, archived: boolean) =>
+    post(`customers/${id}/${archived ? 'archive' : 'restore'}`, { version }),
+  addContact: (id: string, body: unknown) => post(`customers/${id}/contacts`, body),
+  updateContact: (id: string, contactId: string, body: unknown) => patch(`customers/${id}/contacts/${contactId}`, body),
+  addLocation: (id: string, body: unknown) => post(`customers/${id}/locations`, body),
+  updateLocation: (id: string, locationId: string, body: unknown) =>
+    patch(`customers/${id}/locations/${locationId}`, body),
+
+  createAsset: (body: unknown) => post('assets', body),
+  updateAsset: (id: string, body: unknown) => patch(`assets/${id}`, body),
+  archiveAsset: (id: string, version: number, archived: boolean) =>
+    post(`assets/${id}/${archived ? 'archive' : 'restore'}`, { version }),
+
+  createJob: (body: unknown) => post('jobs', body),
+  updateJob: (id: string, body: unknown) => patch(`jobs/${id}`, body),
+  transitionJob: (id: string, body: unknown) => post(`jobs/${id}/transitions`, body),
+  reopenJob: (id: string, body: unknown) => post(`jobs/${id}/reopen`, body),
+  assignJob: (id: string, body: unknown) => post(`jobs/${id}/assign`, body),
+  unassignJob: (id: string, version: number, userId: string) => post(`jobs/${id}/unassign`, { version, userId }),
+  raiseException: (id: string, body: unknown) => post(`jobs/${id}/exceptions`, body),
+  resolveException: (id: string, body: unknown) => post(`jobs/${id}/exceptions/resolve`, body),
+  saveFormResponse: (id: string, body: unknown) => put(`jobs/${id}/form-response`, body),
+  requestExtraWork: (id: string, body: unknown) => post(`jobs/${id}/extra-work`, body),
+  decideExtraWork: (id: string, decision: 'approve' | 'reject', body: unknown) =>
+    post(`extra-work/${id}/${decision}`, body),
+
+  createWorkflow: (body: unknown) => post('workflows', body),
+  updateWorkflow: (id: string, body: unknown) => put(`workflows/${id}`, body),
+  createJobType: (body: unknown) => post('job-types', body),
+  updateJobType: (id: string, body: unknown) => patch(`job-types/${id}`, body),
+  createForm: (body: unknown) => post('form-templates', body),
+  newFormVersion: (id: string, body: unknown) => post(`form-templates/${id}/versions`, body),
+  applyTemplate: (template: string) => post('industry-templates/apply', { template }),
+
+  inviteUser: (body: unknown) => post('users', body),
+  updateUser: (id: string, body: unknown) => patch(`users/${id}`, body),
+  setUserRoles: (id: string, roles: string[]) => put(`users/${id}/roles`, { roles }),
+  setUserActive: (id: string, active: boolean) => post(`users/${id}/${active ? 'activate' : 'deactivate'}`),
+  setRoleLabel: (role: string, label: string | null) => put('role-labels', { role, label }),
+  updateSettings: (body: unknown) => patch('settings', body),
+  createTaxRate: (body: unknown) => post('tax-rates', body),
+  updateTaxRate: (id: string, body: unknown) => patch(`tax-rates/${id}`, body),
+};
+
+export { useWrite };

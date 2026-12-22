@@ -1,5 +1,5 @@
 import { type Me, resolvePermissions, type StaffRole } from '@core-field/shared-types';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App.js';
@@ -8,7 +8,10 @@ import { tenantSlug } from './tenant.js';
 function meFor(role: StaffRole): Me {
   return {
     user: { id: 'u', name: 'Sam', email: 's@x.example' },
-    tenant: { id: 't', slug: 'acme', name: 'Acme Cooling' },
+    tenant: {
+      id: 't', slug: 'acme', name: 'Acme Cooling',
+      timezone: 'Asia/Dubai', locale: 'en-AE', currency: 'AED', currencyDecimals: 2,
+    },
     roles: [role],
     permissions: resolvePermissions([role]),
     roleLabels: new Proxy({}, { get: (_, key) => String(key) }) as Me['roleLabels'],
@@ -22,7 +25,7 @@ function serve(me: Me | null) {
         ? new Response(JSON.stringify({ accessToken: 'a', expiresIn: 900 }))
         : new Response('{}', { status: 401 });
     }
-    return new Response(JSON.stringify(me));
+    return new Response(JSON.stringify(path === '/api/v1/me' ? me : {}));
   });
 }
 
@@ -33,9 +36,13 @@ const open = (tenant: string | null, path = '/') =>
     </MemoryRouter>,
   );
 
+const EVERYONE = ['Dashboard', 'Customers', 'Equipment', 'Jobs', 'Calendar', 'Map'];
+const OFFICE = ['Dashboard', 'Leads', 'Customers', 'Equipment', 'Jobs', 'Dispatch', 'Calendar', 'Map', 'Staff and roles'];
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  localStorage.clear();
 });
 
 describe('admin app', () => {
@@ -46,20 +53,36 @@ describe('admin app', () => {
 
   it('asks a signed-out visitor of a workspace to sign in', async () => {
     serve(null);
-    open('acme', '/users');
+    open('acme', '/staff');
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeTruthy();
   });
 
   it.each([
-    ['tenant_admin', ['Home', 'Users', 'Settings', 'Role labels', 'Audit log']],
-    ['supervisor', ['Home', 'Users', 'Audit log']],
-    ['dispatcher', ['Home', 'Users']],
-    ['field_worker', ['Home']],
+    ['tenant_admin', [...OFFICE.slice(0, 8), 'Configuration', 'Staff and roles', 'Settings', 'Audit history']],
+    ['supervisor', [...OFFICE, 'Audit history']],
+    ['dispatcher', OFFICE],
+    ['field_worker', EVERYONE],
   ] as const)('shows %s only the screens it may use', async (role, links) => {
     serve(meFor(role));
     open('acme');
     await screen.findByRole('heading', { name: 'Welcome, Sam' });
-    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(links);
+    const menu = screen.getByRole('navigation', { name: 'Main' });
+    expect(within(menu).getAllByRole('link').map((link) => link.textContent)).toEqual(links);
+  });
+
+  it('refuses a screen the role may not use, even by its address', async () => {
+    serve(meFor('dispatcher'));
+    open('acme', '/settings');
+    expect(await screen.findByRole('heading', { name: 'You do not have access to this page.' })).toBeTruthy();
+  });
+
+  it('turns right to left in Arabic', async () => {
+    localStorage.setItem('cf-language', 'ar');
+    serve(meFor('dispatcher'));
+    open('acme');
+    await screen.findByRole('heading', { name: 'مرحبًا، Sam' });
+    expect(document.documentElement.dir).toBe('rtl');
+    expect(document.documentElement.lang).toBe('ar');
   });
 
   it('reads the workspace from the host name', () => {

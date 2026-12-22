@@ -20,6 +20,7 @@ const ALLOWED: Record<string, string[]> = {
   jobs: ['audit', 'customers', 'assets', 'users', 'workflows'],
   crm: ['audit', 'users', 'customers', 'jobs'],
   imports: ['audit', 'customers', 'crm'],
+  dashboard: [],
 };
 
 describe('module boundaries', () => {

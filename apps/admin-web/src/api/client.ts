@@ -6,15 +6,32 @@ export class ApiFailure extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
-    readonly fields: string[] = [],
+    readonly details: Record<string, unknown> = {},
   ) {
     super(message);
+  }
+
+  get fields(): string[] {
+    return (this.details['fields'] as string[] | undefined) ?? [];
   }
 }
 
 /** Kept in memory only. The refresh token is an HttpOnly cookie this code cannot read. */
 let accessToken: string | null = null;
 let refreshing: Promise<boolean> | null = null;
+const expiryListeners = new Set<() => void>();
+
+/** Told once when a signed-in session turns out to have ended. */
+export function onSessionExpired(listener: () => void): () => void {
+  expiryListeners.add(listener);
+  return () => void expiryListeners.delete(listener);
+}
+
+function expire(): void {
+  if (!accessToken) return;
+  accessToken = null;
+  expiryListeners.forEach((listener) => listener());
+}
 
 interface Options {
   body?: unknown;
@@ -34,12 +51,11 @@ function send(method: string, path: string, options: Options): Promise<Response>
   });
 }
 
+/** False only when the server says there is no session. A failed request throws instead. */
 async function refreshOnce(): Promise<boolean> {
   const response = await send('POST', '/api/v1/auth/refresh', {});
-  if (!response.ok) {
-    accessToken = null;
-    return false;
-  }
+  if (response.status === 401 || response.status === 403) return false;
+  if (!response.ok) throw await failure(response);
   accessToken = ((await response.json()) as SessionResponse).accessToken;
   return true;
 }
@@ -49,28 +65,42 @@ async function refreshOnce(): Promise<boolean> {
  * run at a time, in this tab and across tabs.
  */
 export function refreshSession(): Promise<boolean> {
-  refreshing ??= (
-    navigator.locks ? navigator.locks.request('cf-refresh', refreshOnce) : refreshOnce()
+  refreshing ??= Promise.resolve(
+    navigator.locks ? navigator.locks.request('cf-refresh', refreshOnce) : refreshOnce(),
   ).finally(() => (refreshing = null));
   return refreshing;
 }
 
-export async function api<T>(method: string, path: string, options: Options = {}): Promise<T> {
+async function failure(response: Response): Promise<ApiFailure> {
+  const body = (await response.json().catch(() => null)) as ApiError | null;
+  return new ApiFailure(
+    response.status,
+    body?.error.code ?? 'REQUEST_FAILED',
+    body?.error.message ?? 'The request failed.',
+    body?.error.details,
+  );
+}
+
+/** A request that renews the access token once if it has run out. */
+async function authorised(method: string, path: string, options: Options): Promise<Response> {
   let response = await send(method, path, options);
-  if (response.status === 401 && accessToken && (await refreshSession())) {
-    response = await send(method, path, options);
+  if (response.status === 401 && accessToken) {
+    if (await refreshSession()) response = await send(method, path, options);
+    if (response.status === 401) expire();
   }
-  if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as ApiError | null;
-    throw new ApiFailure(
-      response.status,
-      body?.error.code ?? 'REQUEST_FAILED',
-      body?.error.message ?? 'The request failed.',
-      (body?.error.details?.['fields'] as string[] | undefined) ?? [],
-    );
-  }
+  if (!response.ok) throw await failure(response);
+  return response;
+}
+
+export async function api<T>(method: string, path: string, options: Options = {}): Promise<T> {
+  const response = await authorised(method, path, options);
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
+}
+
+/** A file behind the same authorisation as everything else. */
+export async function apiBlob(path: string): Promise<Blob> {
+  return (await authorised('GET', path, {})).blob();
 }
 
 export async function signIn(email: string, password: string): Promise<void> {
@@ -87,4 +117,9 @@ export async function signOut(): Promise<void> {
   } finally {
     accessToken = null;
   }
+}
+
+/** Another tab signed out: forget the token without calling the server again. */
+export function forgetSession(): void {
+  accessToken = null;
 }

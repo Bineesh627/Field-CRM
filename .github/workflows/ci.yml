@@ -45,6 +45,9 @@ jobs:
           timeout 60 sh -c 'until curl -s -o /dev/null http://127.0.0.1:58333/; do sleep 1; done'
       # Each run creates a fresh database and applies migrations 001 onwards.
       - run: npm test
+      # Browser journeys, including a dispatcher's day in English and Arabic.
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
 
   scan:
     runs-on: ubuntu-latest

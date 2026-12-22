@@ -9,6 +9,7 @@ import { AuditModule } from './modules/audit/audit.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { CrmModule } from './modules/crm/crm.module.js';
 import { CustomersModule } from './modules/customers/customers.module.js';
+import { DashboardModule } from './modules/dashboard/dashboard.module.js';
 import { HealthController } from './modules/health/health.controller.js';
 import { ImportsModule } from './modules/imports/imports.module.js';
 import { JobsModule } from './modules/jobs/jobs.module.js';
@@ -35,6 +36,7 @@ export class AppModule {
         JobsModule,
         CrmModule,
         ImportsModule,
+        DashboardModule,
       ],
       controllers: [HealthController],
       providers: [

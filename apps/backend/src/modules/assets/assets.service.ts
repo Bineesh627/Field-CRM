@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import type { Asset } from '@core-field/shared-types';
+import { sql } from 'kysely';
 import type { Principal } from '../../kernel/auth/principal.js';
 import { assignedCustomerIds, limitedTo } from '../../kernel/auth/scope.js';
 import type { Tx } from '../../kernel/database/database.js';
@@ -11,6 +13,10 @@ import { AuditService } from '../audit/audit.service.js';
 import { CustomersService } from '../customers/customers.service.js';
 import type { AssetQuery, CreateAssetDto, UpdateAssetDto } from './dto.js';
 
+const SORT_COLUMNS = {
+  createdAt: 'created_at', name: 'name', code: 'code', installedOn: 'installed_on',
+} as const;
+
 @Injectable()
 export class AssetsService {
   constructor(
@@ -21,8 +27,11 @@ export class AssetsService {
   async list(tx: Tx, staff: Principal, query: AssetQuery) {
     const limited = limitedTo(staff, 'asset.view');
     const { offset, fetch } = pageBounds(query);
+    const ascending = query.sort === 'name' || query.sort === 'code';
     let select = tx.selectFrom('assets').selectAll()
-      .orderBy('created_at', 'desc').orderBy('id').offset(offset).limit(fetch);
+      .orderBy(SORT_COLUMNS[query.sort ?? 'createdAt'],
+        sql`${sql.raw(query.order ?? (ascending ? 'asc' : 'desc'))} nulls last`)
+      .orderBy('id').offset(offset).limit(fetch);
     if (limited) select = select.where('customer_id', 'in', assignedCustomerIds(tx, limited));
     if (query.customerId) select = select.where('customer_id', '=', query.customerId);
     if (!query.includeArchived) select = select.where('archived_at', 'is', null);
@@ -30,11 +39,22 @@ export class AssetsService {
       const term = contains(query.q.trim());
       select = select.where((eb) => eb.or([eb('name', 'ilike', term), eb('code', 'ilike', term)]));
     }
-    return toPage((await select.execute()).map(view), query);
+    const rows = (await select.execute()).map(view);
+    return toPage(await this.withCustomerNames(tx, staff, rows), query);
   }
 
   async get(tx: Tx, staff: Principal, id: string) {
-    return view(await this.find(tx, id, limitedTo(staff, 'asset.view')));
+    const asset = view(await this.find(tx, id, limitedTo(staff, 'asset.view')));
+    const [named] = await this.withCustomerNames(tx, staff, [asset]);
+    return named!;
+  }
+
+  private async withCustomerNames(tx: Tx, staff: Principal, assets: Array<ReturnType<typeof view>>): Promise<Asset[]> {
+    if (!assets.length || staff.permissions['customer.view'] !== 'all') return assets;
+    const customers = await tx.selectFrom('customers').select(['id', 'name'])
+      .where('id', 'in', assets.map((a) => a.customerId)).execute();
+    const names = new Map(customers.map((c) => [c.id, c.name]));
+    return assets.map((a) => ({ ...a, customerName: names.get(a.customerId)! }));
   }
 
   async create(tx: Tx, staff: Principal, dto: CreateAssetDto, meta: RequestMeta) {

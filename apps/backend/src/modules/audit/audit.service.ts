@@ -54,7 +54,10 @@ export class AuditService {
   }
 
   /** Newest first. The cursor is the last ID of the previous page. */
-  async list(tx: Tx, limit: number, cursor?: string): Promise<Page<AuditEntry>> {
+  async list(
+    tx: Tx, limit: number, cursor?: string,
+    filter: { entity?: string; action?: string; userId?: string } = {},
+  ): Promise<Page<AuditEntry>> {
     let query = tx
       .selectFrom('audit_log')
       .select([
@@ -71,6 +74,9 @@ export class AuditService {
       .orderBy('id', 'desc')
       .limit(limit + 1);
     if (cursor) query = query.where('id', '<', cursor);
+    if (filter.entity) query = query.where('entity', '=', filter.entity);
+    if (filter.action) query = query.where('action', 'like', `${filter.action.replace(/[\\%_]/g, '\\$&')}%`);
+    if (filter.userId) query = query.where('user_id', '=', filter.userId);
     const rows = await query.execute();
     const items = rows.slice(0, limit).map((row) => ({
       id: String(row.id),

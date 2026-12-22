@@ -4,7 +4,12 @@ Last updated: 2026-12-22
 
 ## Current state
 
-**Phase 2 (core operations API) is complete, accepted by the product owner on 2026-12-22.** The five blocking findings of [PHASE2_FINAL_AUDIT.md](PHASE2_FINAL_AUDIT.md) are fixed and CI passes. It is API only: the screens come in Phase 3, which has not started.
+**Phase 2 (core operations API) is complete**, accepted by the product owner on 2026-12-22.
+
+**Phase 3 (admin web app): the screens are built and tested; the phase is not complete.** Shifts,
+leave, attendance and availability (P3-03, P3-04) are not built, so the exit criterion "approved
+leave refuses assignment" is not met. Committed on branch `phase-3`; not pushed or merged, not run in CI,
+not yet accepted.
 
 ## Phases
 
@@ -13,7 +18,7 @@ Last updated: 2026-12-22
 | Architecture review and planning | Done |
 | 1. Foundation and security | Complete (confirmed by the product owner) |
 | 2. CRM and field operations API | Complete (accepted by the product owner) |
-| 3. Admin dashboard, dispatch and scheduling | Not started |
+| 3. Admin dashboard, dispatch and scheduling | In progress: screens done, workforce scheduling not built |
 | 4. Field worker app | Not started |
 | 5. Customer portal | Not started |
 | 6. Commercial operations | Not started |
@@ -77,6 +82,73 @@ service now requires credentials; the proxy accepts 11 MB bodies.
 | CSV failures and duplicates | `tests/integration/imports.spec.ts`, `modules/imports/csv.spec.ts` |
 | Every role on every route | `tests/security/roles-and-routes.spec.ts` |
 
+## What Phase 3 contains so far
+
+The inventory of pages, routes, components and APIs is in [PHASE3_PLAN.md](PHASE3_PLAN.md).
+
+| Area | Screens |
+| --- | --- |
+| Access | Signup, sign-in, password reset, invitation, session expiry, sign-out across tabs |
+| Operations | Dashboard, leads, customers, equipment, jobs, dispatch board, calendar, map |
+| Configuration | Workflows, job types, form builder |
+| Administration | Staff, roles and role names, company, tax and currency, localization, audit history |
+
+English and Arabic throughout, with the layout mirrored in Arabic. Times are shown and entered in
+the company's time zone. Menus and buttons follow the user's permissions; the API still decides.
+
+Server additions, all reads: `GET /api/v1/dashboard`; sorting on the job, customer, lead and
+equipment lists; job list search and filters, with bookings and, for callers who may see all
+customers, customer name and site; audit log filters; company time zone, locale and currency on
+`GET /api/v1/me`. No migration was added.
+
+### Verification of Phase 3 (2026-12-22, local machine)
+
+| Check | Result |
+| --- | --- |
+| Lint, typecheck, build | Pass |
+| Unit, web, integration and security tests | 212 of 212 pass |
+| Browser journeys (`npm run test:e2e`, Edge) | 8 of 8 pass |
+| Docker images `api` and `web` | Build |
+| Dependency audit (`npm audit --audit-level=high`) | No vulnerabilities |
+| Secret scan of the changes | Pattern search finds none; gitleaks runs only in CI |
+| Development database, compared before and after a full run | Unchanged: migration 006, same row counts |
+| CI on GitHub | **Not run.** The workflow now also runs the browser journeys |
+| Running development stack | **Not updated** |
+
+The journeys cover a dispatcher's day in English and in Arabic (new customer, two jobs, booking,
+a refused double booking, reassignment, calendar, map, exception), company setup and invitation,
+session handling, lead to customer to job, and every signed-in screen at desktop and tablet width
+in both languages.
+
+### Outstanding Phase 3 requirements
+
+Task numbers are from [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).
+
+| Task | Still to do |
+| --- | --- |
+| P3-01 | Check the Content-Security-Policy against the built app behind the proxy |
+| P3-02 | Translate audit action and record names, and permission names; have the Arabic reviewed |
+| P3-03 | Workforce API and migration: shifts, leave, attendance (needs PO-07, PO-32) |
+| P3-04 | Refuse assignment during approved leave, including in parallel |
+| P3-07 | Availability on the dispatch board and calendar, which depends on P3-04 |
+| P3-08 | Base map (PO-34) and advisory route suggestions |
+| P3-09 | Test the remaining dashboard figures against the database: today, overdue, completed, exceptions and leads |
+| P3-10 | The phase gate: cannot pass until the items above are done, then CI and your acceptance |
+
+### Not built or limited
+
+- **No shifts, leave, attendance or availability.** Needs PO-32 and new permissions.
+- **A dispatcher cannot move or cancel a job** (rule 1 below), so their day ends at booking and
+  raising exceptions.
+- **No base map.** No provider is chosen (PO-34): sites are plotted by position only. No live
+  technician positions (PO-07) and no route suggestions.
+- No screen for CSV import or for uploading attachments.
+- The dispatch board has no drag and drop.
+- The Arabic wording has not been reviewed by a native speaker. What companies type, including the
+  starter template, stays as typed. Audit actions and record types show as their English keys.
+- Browser journeys run against `vite preview`, so the proxy's Content-Security-Policy is not
+  exercised by them.
+
 ## Unresolved business rules
 
 Each has a working behaviour today. Changing one is a change request.
@@ -98,6 +170,8 @@ Each has a working behaviour today. Changing one is a change request.
 ## Known issues
 
 - The medium and low findings of the Phase 2 audit are still open.
+- Tests and browser journeys use database 15 of the same Redis server as development, and leave
+  expiring keys there.
 - Attachments announced but never uploaded stay as `pending` rows. Nothing removes them.
 - Job attachments pass through the API, not presigned storage links.
 - `docs/openapi.json` lists routes and request bodies but no response schemas.
@@ -109,7 +183,8 @@ Each has a working behaviour today. Changing one is a change request.
 
 ## Waiting on the product owner
 
-1. Answer the unresolved rules above. The audit asks for rules 1, 3, 6 and 10 before Phase 3.
+1. Answer the unresolved rules above. The audit asked for rules 1, 3, 6 and 10 before Phase 3.
+   To finish Phase 3, decide PO-32 (shifts and leave), and PO-07 and PO-34 (positions and map).
 2. Confirm or change the defaults built for PO-02, PO-14, PO-15, PO-16, PO-17 and PO-22 ([ARCHITECTURE_DECISIONS.md](ARCHITECTURE_DECISIONS.md), end).
 3. Confirm the folder names `apps/backend` and `apps/admin-web`.
 4. Later technical proposals: ADR-022 to ADR-024 (Phase 4) and ADR-020 (Phase 6).
@@ -128,3 +203,5 @@ Each has a working behaviour today. Changing one is a change request.
 | 2026-12-22 | Phase 2 final audit | Not accepted: five blocking findings (S-01 to S-04, Q-01). No code changed |
 | 2026-12-22 | Audit corrections | All five fixed with 15 new tests, verified in a clean copy |
 | 2026-12-22 | Phase 2 acceptance | CI passed on `3d3d132`; accepted by the product owner |
+| 2026-12-22 | Phase 3 admin web app | Screens built and verified as above. Workforce scheduling not built |
+| 2026-12-22 | Phase 3 checkpoint | Checks rerun and committed on `phase-3`. Phase 3 stays open |

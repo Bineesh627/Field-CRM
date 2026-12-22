@@ -1,6 +1,8 @@
+import { ASSET_SORTS } from '@core-field/validation';
 import { Transform } from 'class-transformer';
 import { IsObject } from 'class-validator';
-import { Day, field, Flag, PageQuery, Text, Uuid, Version } from '../../kernel/dto.js';
+import { Day, field, Flag, Text, Uuid, Version } from '../../kernel/dto.js';
+import { SortedQuery } from '../../kernel/sorting.js';
 
 export class CreateAssetDto {
   @Uuid() customerId!: string;
@@ -27,7 +29,7 @@ export class UpdateAssetDto {
   @Day({ optional: true, nullable: true }) installedOn?: string | null;
 }
 
-export class AssetQuery extends PageQuery {
+export class AssetQuery extends SortedQuery(ASSET_SORTS) {
   @Uuid({ optional: true }) customerId?: string;
   @Text(100, { optional: true }) q?: string;
 

@@ -14,9 +14,9 @@
     "apps/admin-web"
   ],
   "scripts": {
-    "build:packages": "npm run build -w @core-field/shared-types -w @core-field/validation -w @core-field/database",
+    "build:packages": "npm run build -w @core-field/validation -w @core-field/shared-types -w @core-field/database",
     "build": "npm run build:packages && npm run build -w @core-field/backend -w @core-field/admin-web",
-    "typecheck": "npm run build:packages && npm run typecheck -w @core-field/backend -w @core-field/admin-web && tsc -p tests/tsconfig.json",
+    "typecheck": "npm run build:packages && npm run typecheck -w @core-field/backend -w @core-field/admin-web && tsc -p tests/tsconfig.json && tsc -p e2e/tsconfig.json",
     "lint": "npm run build:packages && eslint . --max-warnings=0",
     "test": "npm run build:packages && vitest run",
     "test:unit": "npm run build:packages && vitest run --project unit --project web",
@@ -27,11 +27,13 @@
     "db:check": "npm run build:packages && node --env-file-if-exists=.env infrastructure/database/dist/cli.js check",
     "dev:api": "npm run build && node --env-file-if-exists=.env apps/backend/dist/main.js",
     "dev:worker": "npm run build && node --env-file-if-exists=.env apps/backend/dist/worker.js",
-    "dev:web": "npm run build:packages && npm run dev -w @core-field/admin-web"
+    "dev:web": "npm run build:packages && npm run dev -w @core-field/admin-web",
+    "test:e2e": "npm run build && playwright test"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@nestjs/testing": "^12.7.4",
+    "@playwright/test": "^1.66.1",
     "@swc/core": "^1.16.32",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",

@@ -15,6 +15,10 @@ import type {
 } from './dto.js';
 import { LeadRecords } from './lead-records.js';
 
+const SORT_COLUMNS = {
+  createdAt: 'created_at', name: 'name', nextFollowUpAt: 'next_follow_up_at', status: 'status',
+} as const;
+
 @Injectable()
 export class LeadsService {
   constructor(
@@ -28,7 +32,9 @@ export class LeadsService {
   async list(tx: Tx, query: LeadQuery) {
     const { offset, fetch } = pageBounds(query);
     let select = tx.selectFrom('leads').selectAll()
-      .orderBy('created_at', 'desc').orderBy('id').offset(offset).limit(fetch);
+      .orderBy(SORT_COLUMNS[query.sort ?? 'createdAt'],
+        sql`${sql.raw(query.order ?? (query.sort && query.sort !== 'createdAt' ? 'asc' : 'desc'))} nulls last`)
+      .orderBy('id').offset(offset).limit(fetch);
     if (query.status) select = select.where('status', '=', query.status);
     if (query.assignedTo) select = select.where('assigned_to', '=', query.assignedTo);
     if (query.followUpBefore) select = select.where('next_follow_up_at', '<', new Date(query.followUpBefore));

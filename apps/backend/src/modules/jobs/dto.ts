@@ -1,13 +1,14 @@
 import { IsObject, IsString, Matches, MaxLength } from 'class-validator';
-import { ALLOWED_UPLOAD_TYPES, MAX_UPLOAD_BYTES } from '@core-field/validation';
 import {
-  Choice, field, Instant, PageQuery, Text, Uuid, Version, Whole,
+  ALLOWED_UPLOAD_TYPES, EXCEPTIONS, JOB_SORTS, MAX_UPLOAD_BYTES, PRIORITIES, type Priority,
+} from '@core-field/validation';
+import {
+  Choice, field, Instant, QueryFlag, Text, Uuid, Version, Whole,
 } from '../../kernel/dto.js';
+import { SortedQuery } from '../../kernel/sorting.js';
 import { STATUS_CATEGORIES } from '../workflows/form-fields.js';
 
-export const PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
-export type Priority = (typeof PRIORITIES)[number];
-export const EXCEPTIONS = ['no_show', 'on_hold', 'revisit'] as const;
+export { EXCEPTIONS, PRIORITIES, type Priority };
 export const ATTACHMENT_KINDS = ['before', 'after', 'form', 'signature'] as const;
 
 export class CreateJobDto {
@@ -72,7 +73,14 @@ export class UnassignJobDto {
   @Uuid() userId!: string;
 }
 
-export class JobQuery extends PageQuery {
+export class JobQuery extends SortedQuery(JOB_SORTS) {
+  /** Job number or customer name. */
+  @Text(100, { optional: true }) q?: string;
+  @Choice(PRIORITIES, { optional: true }) priority?: Priority;
+  /** Not done and not cancelled. */
+  @QueryFlag() open?: boolean;
+  /** Nobody is booked. */
+  @QueryFlag() unassigned?: boolean;
   @Uuid({ optional: true }) customerId?: string;
   @Uuid({ optional: true }) assetId?: string;
   @Uuid({ optional: true }) statusId?: string;

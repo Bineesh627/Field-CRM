@@ -134,6 +134,19 @@ Conflict codes added in Phase 2: `DUPLICATE_CUSTOMER`, `LEAD_ALREADY_CONVERTED`,
 `STATUS_IN_USE`, `STATUS_CATEGORY_FIXED`, `ATTACHMENT_ID_REUSED`, `SIGNATURE_EXISTS`,
 `SIGNATURE_SUPERSEDED`, `UPLOAD_REJECTED` (400), `ALREADY_DECIDED`, `SELF_APPROVAL_FORBIDDEN` (403).
 
+### Phase 3: reads built for the admin app
+
+| Method and path | Permission | Notes |
+| --- | --- | --- |
+| `GET /dashboard` | Signed in | A section appears only if the caller sees all of that record type |
+| `GET /jobs` | `job.view` | `q`, `priority`, `open`, `unassigned`, `sort`, `order`; items carry `assignments`, and `customerName` and `site` with `customer.view` on all |
+| `GET /customers`, `/leads`, `/assets` | as before | `sort`, `order` from a fixed list per type |
+| `GET /audit-log` | `audit.view` | `entity`, `action` (prefix), `userId` |
+| `GET /me` | Signed in | `tenant` adds `timezone`, `locale`, `currency`, `currencyDecimals` |
+
+The dispatch board, calendar and map use `GET /jobs` with a date range; the `/dispatch` routes
+below are not built.
+
 ### Phase 3: scheduling and workforce
 
 | Method and path | Permission | Flags |

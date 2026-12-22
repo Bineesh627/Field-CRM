@@ -1,12 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import type { Permission } from '@core-field/shared-types';
+import type { Job as Job_, Page, Permission } from '@core-field/shared-types';
+import type { StatusCategory } from '@core-field/validation';
 import { sql } from 'kysely';
 import type { Principal } from '../../kernel/auth/principal.js';
 import { assignedJobIds, limitedTo } from '../../kernel/auth/scope.js';
 import type { Tx } from '../../kernel/database/database.js';
 import { AppError, forbidden, invalid, notFound } from '../../kernel/errors.js';
 import { nextNumber } from '../../kernel/number-sequence.js';
-import { pageBounds, toPage } from '../../kernel/paging.js';
+import { contains, pageBounds, toPage } from '../../kernel/paging.js';
 import { trimmed } from '../../kernel/patch.js';
 import type { RequestMeta } from '../../kernel/request.js';
 import { AssetsService } from '../assets/assets.service.js';
@@ -23,6 +24,14 @@ import {
   missingFormFields, recordEvent, supersedeSignature, timeRange,
 } from './job-core.js';
 
+const JOB_SORT_COLUMNS = {
+  createdAt: 'jobs.created_at',
+  startsAt: 'jobs.starts_at',
+  number: 'jobs.number',
+  // By urgency, not by spelling.
+  priority: sql<number>`array_position(array['low','normal','high','urgent'], jobs.priority)`,
+} as const;
+
 /** History that needs its own permission: seeing a job does not include these details. */
 const RESTRICTED_EVENTS: Array<[Permission, JobEventKind[]]> = [
   ['extra_work.view', ['extra_work_requested', 'extra_work_decided']],
@@ -38,29 +47,95 @@ export class JobsService {
     private readonly catalog: CatalogService,
   ) {}
 
-  async list(tx: Tx, staff: Principal, query: JobQuery) {
+  async list(tx: Tx, staff: Principal, query: JobQuery): Promise<Page<Job_>> {
     const limited = limitedTo(staff, 'job.view');
     const { offset, fetch } = pageBounds(query);
+    const direction = query.order ?? (query.sort === 'startsAt' ? 'asc' : 'desc');
+    const column = JOB_SORT_COLUMNS[query.sort ?? 'createdAt'];
     let select = tx.selectFrom('jobs')
       .innerJoin('workflow_statuses', 'workflow_statuses.id', 'jobs.status_id')
       .selectAll('jobs')
       .select(['workflow_statuses.label as status_label', 'workflow_statuses.category as status_category'])
-      .orderBy('jobs.created_at', 'desc').orderBy('jobs.id')
+      // The column comes from the fixed list above, never from the request.
+      .orderBy(column, sql`${sql.raw(direction)} nulls last`)
+      .orderBy('jobs.id')
       .offset(offset).limit(fetch);
     if (limited) select = select.where('jobs.id', 'in', assignedJobIds(tx, limited));
     if (query.assignedTo) select = select.where('jobs.id', 'in', assignedJobIds(tx, query.assignedTo));
     if (query.customerId) select = select.where('jobs.customer_id', '=', query.customerId);
     if (query.assetId) select = select.where('jobs.asset_id', '=', query.assetId);
     if (query.statusId) select = select.where('jobs.status_id', '=', query.statusId);
+    if (query.priority) select = select.where('jobs.priority', '=', query.priority);
     // Grouping uses the fixed category, never the company's own label.
     if (query.category) select = select.where('workflow_statuses.category', '=', query.category);
+    if (query.open) select = select.where('workflow_statuses.category', 'not in', ['done', 'cancelled']);
+    if (query.unassigned) {
+      select = select.where('jobs.id', 'not in',
+        tx.selectFrom('job_assignments').select('job_id').where('active', '=', true));
+    }
     if (query.from) select = select.where('jobs.starts_at', '>=', new Date(query.from));
     if (query.to) select = select.where('jobs.starts_at', '<', new Date(query.to));
+    if (query.q) {
+      const term = query.q.trim();
+      // Searching by customer name would reveal it, so it needs the right to see customers.
+      const names = staff.permissions['customer.view'] === 'all';
+      select = select.where((eb) => eb.or([
+        eb(sql<string>`jobs.number::text`, '=', term.replace(/^#/, '')),
+        ...(names
+          ? [eb('jobs.customer_id', 'in', eb.selectFrom('customers').select('id').where('name', 'ilike', contains(term)))]
+          : []),
+      ]));
+    }
     const rows = await select.execute();
-    return toPage(
-      rows.map((r) => view({ ...r, status: { id: r.status_id, label: r.status_label, category: r.status_category } }, staff)),
-      query,
-    );
+    const views = rows.map((r) =>
+      view({ ...r, status: { id: r.status_id, label: r.status_label, category: r.status_category } }, staff));
+    return toPage(await this.decorate(tx, staff, views), query);
+  }
+
+  /** Adds what a schedule needs: who is booked, and who and where the job is for. */
+  private async decorate(tx: Tx, staff: Principal, jobs: Array<ReturnType<typeof view>>): Promise<Job_[]> {
+    if (!jobs.length) return [];
+    const bookings = await tx.selectFrom('job_assignments')
+      .select(['job_id', 'user_id', sql<Date>`lower(during)`.as('starts_at'), sql<Date>`upper(during)`.as('ends_at')])
+      .where('job_id', 'in', jobs.map((j) => j.id))
+      .where('active', '=', true)
+      .orderBy('user_id')
+      .execute();
+    // An assigned-scope caller loses the customer record when the job ends, so gets none here.
+    const sites = staff.permissions['customer.view'] === 'all' ? await this.sites(tx, jobs) : null;
+    return jobs.map((job) => ({
+      ...job,
+      ...sites?.get(job.id),
+      assignments: bookings.filter((b) => b.job_id === job.id).map((b) => ({
+        userId: b.user_id, startsAt: b.starts_at.toISOString(), endsAt: b.ends_at.toISOString(),
+      })),
+    }));
+  }
+
+  private async sites(tx: Tx, jobs: Array<{ id: string }>) {
+    const rows = await tx.selectFrom('jobs')
+      .innerJoin('customers', 'customers.id', 'jobs.customer_id')
+      .leftJoin('customer_locations', 'customer_locations.id', 'jobs.location_id')
+      .select([
+        'jobs.id', 'customers.name', 'customers.address', 'customers.lat', 'customers.lng',
+        'customer_locations.address as location_address',
+        'customer_locations.lat as location_lat', 'customer_locations.lng as location_lng',
+      ])
+      .where('jobs.id', 'in', jobs.map((j) => j.id))
+      .execute();
+    const num = (value: string | null) => (value === null ? null : Number(value));
+    return new Map(rows.map((r) => {
+      // A job with its own location never borrows the customer's position.
+      const own = r.location_address !== null;
+      return [r.id, {
+        customerName: r.name,
+        site: {
+          address: own ? r.location_address : r.address,
+          lat: num(own ? r.location_lat : r.lat),
+          lng: num(own ? r.location_lng : r.lng),
+        },
+      }];
+    }));
   }
 
   async get(tx: Tx, staff: Principal, id: string) {
@@ -69,15 +144,8 @@ export class JobsService {
 
   /** The job with its current assignments. Callers have already checked access. */
   async detail(tx: Tx, staff: Principal, job: Job) {
-    const assignments = await activeAssignments(tx, job.id);
-    return {
-      ...view(job, staff),
-      assignments: assignments.map((a) => ({
-        userId: a.user_id,
-        startsAt: a.starts_at.toISOString(),
-        endsAt: a.ends_at.toISOString(),
-      })),
-    };
+    const [decorated] = await this.decorate(tx, staff, [view(job, staff)]);
+    return decorated!;
   }
 
   /** After a write: the access check already happened under the row lock. */
@@ -415,7 +483,7 @@ function view(job: Omit<Job, 'tenant_id'>, staff: Principal) {
     assetId: job.asset_id,
     jobTypeId: job.job_type_id,
     workflowId: job.workflow_id,
-    status: { id: job.status.id, label: job.status.label, category: job.status.category },
+    status: { id: job.status.id, label: job.status.label, category: job.status.category as StatusCategory },
     formTemplateId: job.form_template_id,
     description: job.description,
     priority: job.priority,

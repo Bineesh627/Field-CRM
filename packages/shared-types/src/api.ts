@@ -17,7 +17,15 @@ export interface SessionResponse {
 
 export interface Me {
   user: { id: string; name: string; email: string };
-  tenant: { id: string; slug: string; name: string };
+  tenant: {
+    id: string;
+    slug: string;
+    name: string;
+    timezone: string;
+    locale: string;
+    currency: string;
+    currencyDecimals: number;
+  };
   roles: StaffRole[];
   permissions: PermissionScopes;
   roleLabels: Record<LabelRole, string>;

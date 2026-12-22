@@ -1,7 +1,7 @@
 /** Field rules shared by the request DTOs: validation plus the OpenAPI property. */
 import { applyDecorators } from '@nestjs/common';
 import { ApiProperty } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
   IsEmail,
@@ -63,6 +63,13 @@ export const Decimal = (min: number, max: number, options: Field = {}) =>
 export const Version = () => Whole(1, 2_147_483_647);
 
 export const Flag = (options: Field = {}) => field(options, { type: Boolean }, IsBoolean());
+
+/** A true or false in a query string. */
+export const QueryFlag = () =>
+  applyDecorators(
+    Transform(({ value }: { value: unknown }) => (value === 'true' ? true : value === 'false' ? false : value)),
+    Flag({ optional: true }),
+  );
 
 export const Email = (options: Field = {}) =>
   field(options, { type: String, format: 'email' }, IsEmail(), MaxLength(254));

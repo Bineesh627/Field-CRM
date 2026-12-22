@@ -1,0 +1,106 @@
+/**
+ * Starts the whole product for one run: a throwaway database, the built API and worker, a mail
+ * sink and the built web app. It needs the test PostgreSQL and Redis:
+ *   docker compose --profile test up -d postgres-test redis
+ * It never touches the development database.
+ */
+import { type ChildProcess, spawn } from 'node:child_process';
+import { mkdirSync, rmSync } from 'node:fs';
+import path from 'node:path';
+import { migrate, provisionLogins } from '@core-field/database';
+import pg from 'pg';
+import { API_PORT, MAIL_DIR, SMTP_PORT, WEB_PORT } from './support/env.js';
+import { startMailSink } from './support/smtp.js';
+
+/** Throwaway credentials for a throwaway server, the same as the integration tests use. */
+const PASSWORDS = { migrator: 'test-migrator-password', api: 'test-api-password', worker: 'test-worker-password' };
+
+async function reachable(url: string, child: ChildProcess): Promise<void> {
+  for (let attempt = 0; attempt < 120; attempt++) {
+    if (child.exitCode !== null) throw new Error(`the process serving ${url} stopped`);
+    try {
+      if ((await fetch(url)).ok) return;
+    } catch {
+      // Not listening yet.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error(`nothing answered at ${url}`);
+}
+
+export default async function setup() {
+  const adminUrl = process.env['TEST_ADMIN_DATABASE_URL'] ?? 'postgres://postgres:postgres@127.0.0.1:55433/postgres';
+  const name = `cf_e2e_${Date.now()}`;
+  const urlFor = (user: string, password: string) => {
+    const url = new URL(adminUrl);
+    url.username = user;
+    url.password = password;
+    url.pathname = `/${name}`;
+    return url.toString();
+  };
+
+  const admin = new pg.Client({ connectionString: adminUrl });
+  await admin.connect();
+  const exists = await admin.query(`SELECT 1 FROM pg_roles WHERE rolname = 'cf_migrator'`);
+  if (!exists.rowCount) {
+    await admin.query(`CREATE ROLE cf_migrator LOGIN CREATEROLE NOSUPERUSER NOBYPASSRLS PASSWORD '${PASSWORDS.migrator}'`);
+  }
+  await admin.query(`CREATE DATABASE ${name} OWNER cf_migrator`);
+  const migratorUrl = urlFor('cf_migrator', PASSWORDS.migrator);
+  await migrate(migratorUrl);
+  const migrator = new pg.Client({ connectionString: migratorUrl });
+  await migrator.connect();
+  await provisionLogins(migrator, { apiPassword: PASSWORDS.api, workerPassword: PASSWORDS.worker });
+  await migrator.end();
+
+  rmSync(MAIL_DIR, { recursive: true, force: true });
+  mkdirSync(MAIL_DIR, { recursive: true });
+  const sink = await startMailSink(SMTP_PORT, MAIL_DIR);
+
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    NODE_ENV: 'test',
+    PORT: String(API_PORT),
+    REDIS_URL: process.env['TEST_REDIS_URL'] ?? 'redis://127.0.0.1:56379/15',
+    QUEUE_PREFIX: name,
+    BASE_DOMAIN: 'localhost',
+    PUBLIC_SCHEME: 'http',
+    PUBLIC_PORT: String(WEB_PORT),
+    COOKIE_SECURE: 'false',
+    STAFF_JWT_SECRET: 'test-only-staff-signing-secret-0123456789',
+    SMTP_HOST: '127.0.0.1',
+    SMTP_PORT: String(SMTP_PORT),
+    MAIL_FROM: 'no-reply@cf.test',
+    OUTBOX_POLL_MS: '200',
+  };
+  const node = (script: string, args: string[], cwd: string, extra: NodeJS.ProcessEnv) =>
+    spawn(process.execPath, [script, ...args], { cwd, env: { ...env, ...extra }, stdio: ['ignore', 'ignore', 'inherit'] });
+
+  const root = process.cwd();
+  const children = [
+    node('apps/backend/dist/main.js', [], root, { DATABASE_URL: urlFor('cf_api_login', PASSWORDS.api) }),
+    node('apps/backend/dist/worker.js', [], root, { DATABASE_URL: urlFor('cf_worker_login', PASSWORDS.worker) }),
+    node(path.join(root, 'node_modules/vite/bin/vite.js'), ['preview', '--port', String(WEB_PORT), '--strictPort'],
+      path.join(root, 'apps/admin-web'), { API_PROXY_TARGET: `http://127.0.0.1:${API_PORT}` }),
+  ];
+
+  const stop = async () => {
+    await Promise.all(children.map((child) => new Promise<void>((resolve) => {
+      if (child.exitCode !== null) return resolve();
+      child.once('exit', () => resolve());
+      child.kill();
+    })));
+    await new Promise((resolve) => sink.close(resolve));
+    await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+    await admin.end();
+  };
+
+  try {
+    await reachable(`http://127.0.0.1:${API_PORT}/health/ready`, children[0]!);
+    await reachable(`http://localhost:${WEB_PORT}/`, children[2]!);
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+  return stop;
+}

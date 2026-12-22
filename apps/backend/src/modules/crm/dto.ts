@@ -1,13 +1,13 @@
+import {
+  LEAD_SORTS, LEAD_STATUSES, type LeadStatus, LOGGABLE_ACTIVITIES, SETTABLE_STATUSES,
+} from '@core-field/validation';
 import { Type } from 'class-transformer';
 import { IsObject, ValidateNested } from 'class-validator';
-import { Choice, Email, field, Flag, Instant, PageQuery, Phone, Text, Uuid, Version } from '../../kernel/dto.js';
+import { Choice, Email, field, Flag, Instant, Phone, Text, Uuid, Version } from '../../kernel/dto.js';
+import { SortedQuery } from '../../kernel/sorting.js';
 import { PRIORITIES, type Priority } from '../jobs/dto.js';
 
-export const LEAD_STATUSES = ['new', 'called', 'follow_up', 'converted', 'lost'] as const;
-export type LeadStatus = (typeof LEAD_STATUSES)[number];
-/** Statuses a person may set directly. "converted" happens only through conversion. */
-export const SETTABLE_STATUSES = ['new', 'called', 'follow_up', 'lost'] as const;
-export const LOGGABLE_ACTIVITIES = ['called', 'email_sent', 'message_sent', 'note_added'] as const;
+export { LEAD_STATUSES, type LeadStatus, LOGGABLE_ACTIVITIES, SETTABLE_STATUSES };
 
 export class CreateLeadDto {
   @Text(200) name!: string;
@@ -78,7 +78,7 @@ export class ConvertLeadDto {
   job?: ConversionJobDto;
 }
 
-export class LeadQuery extends PageQuery {
+export class LeadQuery extends SortedQuery(LEAD_SORTS) {
   @Choice(LEAD_STATUSES, { optional: true }) status?: LeadStatus;
   @Uuid({ optional: true }) assignedTo?: string;
   @Instant({ optional: true }) followUpBefore?: string;
