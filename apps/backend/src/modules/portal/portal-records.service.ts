@@ -246,7 +246,7 @@ export class PortalRecordsService {
 }
 
 /** The one place a portal job query starts: the session's tenant and customer. */
-function jobQuery(tx: Tx, who: PortalPrincipal) {
+function jobQuery(tx: Tx, who: Pick<PortalPrincipal, 'tenantId' | 'customerId'>) {
   return tx.selectFrom('jobs')
     .innerJoin('workflow_statuses', (join) => join
       .onRef('workflow_statuses.tenant_id', '=', 'jobs.tenant_id')
@@ -277,7 +277,7 @@ function jobQuery(tx: Tx, who: PortalPrincipal) {
 type JobRow = Awaited<ReturnType<ReturnType<typeof jobQuery>['executeTakeFirstOrThrow']>>;
 
 /** 404 for a job that is missing and for one that is somebody else's, so they look the same. */
-export async function ownJob(tx: Tx, who: PortalPrincipal, id: string): Promise<JobRow> {
+export async function ownJob(tx: Tx, who: Pick<PortalPrincipal, 'tenantId' | 'customerId'>, id: string): Promise<JobRow> {
   const job = await jobQuery(tx, who).where('jobs.id', '=', id).executeTakeFirst();
   if (!job) throw notFound();
   return job;

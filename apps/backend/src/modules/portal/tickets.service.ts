@@ -29,7 +29,8 @@ export class TicketsService {
     return toPage(rows.map(portalView), query);
   }
 
-  async create(tx: Tx, who: PortalPrincipal, dto: CreateTicketDto, meta: RequestMeta): Promise<PortalTicket> {
+  /** Also called for a customer who asks by WhatsApp. */
+  async create(tx: Tx, who: Pick<PortalPrincipal, 'tenantId' | 'customerId'>, dto: CreateTicketDto, meta: RequestMeta): Promise<PortalTicket> {
     // Counted inside the write, so a retried request is not counted twice.
     await this.redis.consume(`portal-ticket:${who.tenantId}:${who.customerId}`, 10, 3600);
     // What the request points at has to be the customer's own.

@@ -115,9 +115,21 @@ The architecture defines 52 tables. "Phase" is when the table is first needed.
 > `stock_movements` cannot be updated or deleted. `stock_balances` is written only by triggers and has a
 > check that it never goes below zero; the movements stay the authority. Issued invoices, sent quotation
 > revisions, payments, refunds and credit notes cannot be changed. The database itself refuses an
-> invoice whose lines, taxes and rounding do not add up. There is no `messages` table yet (C-14).
+> invoice whose lines, taxes and rounding do not add up.
 
 ### WhatsApp and AI
+
+> **Phase 7 as built (2026-12-23):** two migrations. The architecture calls them 012 and 013; those numbers
+> were already used by applied migrations.
+>
+> - `014_whatsapp.sql`: `whatsapp_channels`, `whatsapp_contacts`, `message_templates`, `webhook_events`,
+>   `messages`, `bot_sessions` and the function `lookup_channel`. A number is unique among confirmed channels
+>   of all companies. Triggers keep messages from being reworded or deleted and delivery from going back.
+> - `015_ai_suggestions.sql`: `ai_settings`, `ai_runs`, `ai_suggestions`, `leads.score`, and the column grants of
+>   `cf_ai`. Triggers let a suggestion start only as an open proposal with an end, be decided once, and never be
+>   reworded; its creation is written to the audit log in the same transaction.
+>
+> `db:check` compares every column that `cf_ai` can read with a list in `checks.ts`.
 
 | Table | Purpose | Phase | Must change before migration |
 | --- | --- | --- | --- |

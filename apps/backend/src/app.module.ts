@@ -4,6 +4,7 @@ import { StaffGuard } from './kernel/auth/staff.guard.js';
 import type { Config } from './kernel/config.js';
 import { ErrorFilter } from './kernel/errors.js';
 import { KernelModule } from './kernel/kernel.module.js';
+import { AiModule } from './modules/ai/ai.module.js';
 import { AssetsModule } from './modules/assets/assets.module.js';
 import { AuditModule } from './modules/audit/audit.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
@@ -24,6 +25,7 @@ import { SlaModule } from './modules/sla/sla.module.js';
 import { SyncModule } from './modules/sync/sync.module.js';
 import { TenantsModule } from './modules/tenants/tenants.module.js';
 import { UsersModule } from './modules/users/users.module.js';
+import { WhatsAppModule } from './modules/whatsapp/whatsapp.module.js';
 import { WorkforceModule } from './modules/workforce/workforce.module.js';
 import { WorkflowsModule } from './modules/workflows/workflows.module.js';
 
@@ -55,6 +57,8 @@ export class AppModule {
         BillingModule,
         ReportsModule,
         PortalModule,
+        WhatsAppModule,
+        AiModule,
       ],
       controllers: [HealthController],
       providers: [

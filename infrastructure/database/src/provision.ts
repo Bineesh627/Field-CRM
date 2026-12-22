@@ -3,6 +3,8 @@ import type { Client } from 'pg';
 export interface LoginPasswords {
   apiPassword: string;
   workerPassword: string;
+  /** Left out where the AI worker is not used. Its login is then not created. */
+  aiPassword?: string | undefined;
 }
 
 /**
@@ -14,6 +16,7 @@ export async function provisionLogins(client: Client, passwords: LoginPasswords)
   const logins = [
     { login: 'cf_api_login', group: 'cf_api', password: passwords.apiPassword },
     { login: 'cf_worker_login', group: 'cf_worker', password: passwords.workerPassword },
+    ...(passwords.aiPassword ? [{ login: 'cf_ai_login', group: 'cf_ai', password: passwords.aiPassword }] : []),
   ];
 
   for (const { login, group, password } of logins) {

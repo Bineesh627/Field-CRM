@@ -130,12 +130,12 @@ describe('dashboard figures', () => {
     await lead(null);
 
     const summary = await f.ok<DashboardSummary>(f.api().get('/api/v1/dashboard'));
-    // In the first minute after midnight the job at 00:00 is not overdue yet.
     expect(summary.jobs).toMatchObject({
       today: 2, open: 4, completedThisWeek: 1, exceptions: 1,
       byCategory: { pending: 4, done: 2, cancelled: 1 },
     });
-    expect(summary.jobs!.overdue).toBe(Date.parse(at(0).endsAt) < Date.now() ? 2 : 1);
+    // Right after midnight only yesterday's is overdue; late in the evening today's 23:30 is as well.
+    expect(summary.jobs!.overdue).toBe([-0.5, 0, 23.5].filter((hour) => Date.parse(at(hour).endsAt) < Date.now()).length);
     expect(summary.leads!.followUpsDue).toBe(1);
     expect(Object.values(summary.leads!.byStatus).reduce((sum, n) => sum + n, 0)).toBe(4);
     expect(summary.leads!.byStatus.lost).toBe(1);

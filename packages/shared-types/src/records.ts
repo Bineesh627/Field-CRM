@@ -20,6 +20,8 @@ export interface Lead {
   jobId: string | null;
   convertedAt: string | null;
   lostReason: string | null;
+  /** 0 to 100, once somebody accepted a suggested score. */
+  score: number | null;
   version: number;
   createdAt: string;
 }

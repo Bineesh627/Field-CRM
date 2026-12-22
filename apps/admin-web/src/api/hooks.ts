@@ -19,14 +19,18 @@ export function withParams(path: string, params: Params = {}): string {
  * Every query key starts with its resource, so a write can name what it made stale.
  * A null path means "not yet": the query waits.
  */
-export function useGet<T>(resource: string, path: string | null) {
+export function useGet<T>(resource: string, path: string | null, refetchInterval?: number) {
   return useQuery({
+    ...(refetchInterval ? { refetchInterval } : {}),
     queryKey: [resource, path],
     queryFn: () => api<T>('GET', path!),
     enabled: path !== null,
     placeholderData: keepPreviousData,
   });
 }
+
+/** Asks again every ten seconds while the screen is open and in front. */
+export const useLive = <T,>(resource: string, path: string | null) => useGet<T>(resource, path, 10_000);
 
 /** Follows the cursor to the end. For bounded sets only, such as one day's jobs. */
 export async function everyPage<T>(path: string, params: Params, maxPages = 20): Promise<Page<T>> {

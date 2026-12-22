@@ -50,6 +50,12 @@ export class Database implements OnModuleDestroy {
     return rows[0]?.id ?? null;
   }
 
+  /** The company whose confirmed WhatsApp number this is. */
+  async lookupChannel(numberId: string): Promise<string | null> {
+    const { rows } = await sql<{ id: string | null }>`select lookup_channel(${numberId}) as id`.execute(this.kysely);
+    return rows[0]?.id ?? null;
+  }
+
   /** Refuses to run with a login that could get around row-level security. */
   async assertSafeLogin(): Promise<void> {
     const { rows } = await sql<{ unsafe: boolean; owns: boolean }>`

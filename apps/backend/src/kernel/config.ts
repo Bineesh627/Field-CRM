@@ -39,6 +39,18 @@ const schema = z
     S3_BUCKET: z.string().min(3).default('core-field'),
     S3_ACCESS_KEY: z.string().min(1).optional(),
     S3_SECRET_KEY: z.string().min(1).optional(),
+    // Encrypts the credentials that companies enter, such as their WhatsApp token. Losing it means
+    // they have to be entered again.
+    CREDENTIALS_KEY: z.string().min(32, 'must be at least 32 characters').optional(),
+    // The operator's Meta app. Without these the WhatsApp routes answer 503.
+    WHATSAPP_APP_SECRET: z.string().min(16).optional(),
+    WHATSAPP_VERIFY_TOKEN: z.string().min(16).optional(),
+    WHATSAPP_API_URL: z.url({ protocol: /^https?$/ }).default('https://graph.facebook.com'),
+    WHATSAPP_API_VERSION: z.string().regex(/^v\d{1,3}\.\d$/).default('v27.0'),
+    // Only the worker needs these two. Without them the model is never called; fixed rules still work.
+    ANTHROPIC_API_KEY: z.string().min(1).optional(),
+    AI_DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }).optional(),
+    AI_MODEL: z.string().min(1).default('claude-opus-5-6'),
   })
   .superRefine((env, ctx) => {
     // A phone back from its longest absence must still find the keys of what it sent before.
@@ -54,6 +66,12 @@ const schema = z
         message: 'must differ from STAFF_JWT_SECRET',
       });
     }
+    if (env.WHATSAPP_APP_SECRET && !(env.WHATSAPP_VERIFY_TOKEN && env.CREDENTIALS_KEY)) {
+      ctx.addIssue({
+        code: 'custom', path: ['WHATSAPP_APP_SECRET'],
+        message: 'needs WHATSAPP_VERIFY_TOKEN and CREDENTIALS_KEY as well',
+      });
+    }
     if (env.NODE_ENV !== 'production') return;
     const fail = (path: string, message: string) =>
       ctx.addIssue({ code: 'custom', path: [path], message });
@@ -66,6 +84,10 @@ const schema = z
     for (const name of ['S3_ENDPOINT', 'S3_ACCESS_KEY', 'S3_SECRET_KEY'] as const) {
       if (!env[name]) fail(name, 'is required in production');
     }
+    for (const name of ['CREDENTIALS_KEY', 'WHATSAPP_APP_SECRET', 'WHATSAPP_VERIFY_TOKEN'] as const) {
+      if (/change[-_]?me/i.test(env[name] ?? '')) fail(name, 'is a placeholder');
+    }
+    if (!env.WHATSAPP_API_URL.startsWith('https:')) fail('WHATSAPP_API_URL', 'must be https in production');
     if (/change[-_]?me|dev[-_]only/i.test(env.S3_SECRET_KEY ?? '')) {
       fail('S3_SECRET_KEY', 'is a placeholder');
     }

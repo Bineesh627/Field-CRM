@@ -22,10 +22,15 @@ delivery, and its Arabic wording needs review (rows
 in [ARABIC_REVIEW.csv](ARABIC_REVIEW.csv) starting `portal`; the email text is in `messages.ts` of the
 notifications module).
 
-**Phase 6 (commercial operations): built and tested on this machine; awaiting your acceptance.** In the
-tests, stock, tax and invoice totals reconcile with no difference. It is not pushed, has not run on
-CI, and is not on the development database. **Core Field supplies no tax rates or rules and claims no
+**Phase 6 (commercial operations): built, pushed and passed CI; awaiting your acceptance.** In the
+tests, stock, tax and invoice totals reconcile with no difference. It is not merged and not on the
+development database. **Core Field supplies no tax rates or rules and claims no
 tax, accounting or e-invoicing compliance** for the UAE or India. There is no live payment gateway.
+
+**Phase 7 (WhatsApp and AI): built and tested on this machine; awaiting your acceptance.** In the tests,
+replayed webhooks have no further effect, no AI proposal changes anything until a permitted person accepts it, and
+every one is in the audit trail. It has only talked to stand-ins: **no real WhatsApp message has been sent and
+the real AI model has not been asked**, as that needs your Meta app and API key. It has not run on CI yet.
 
 ## Phases
 
@@ -37,8 +42,8 @@ tax, accounting or e-invoicing compliance** for the UAE or India. There is no li
 | 3. Admin dashboard, dispatch and scheduling | Complete (accepted by the product owner); Arabic review open |
 | 4. Field worker app | In progress: built and tested locally; real phones, Arabic review and acceptance open |
 | 5. Customer portal | Complete (approved by the product owner); Arabic review and real-device checks still open |
-| 6. Commercial operations | In progress: built and tested locally; tax details, payment gateway, Arabic review and acceptance open |
-| 7. WhatsApp and AI | Not started |
+| 6. Commercial operations | In progress: built, passed CI; tax details, payment gateway, Arabic review and acceptance open |
+| 7. WhatsApp and AI | In progress: built and tested locally; trial with Meta and the model, Arabic review and acceptance open |
 
 A phase is marked complete only after its exit criteria pass and you approve it.
 
@@ -329,7 +334,8 @@ see their contracts in the portal.
 | Browser journeys (Edge) | 18 of 18 pass; every new screen in both languages, on desktop and tablet |
 | Stock, tax and invoice totals | Reconcile with no difference, in the API tests and in the browser journey |
 | Migrations 001 to 013 | Apply to an empty database, and to one holding companies from migration 006 |
-| CI, Docker images, real phones, real email | **Not run** |
+| CI on GitHub, commit `95e3f07` | Pass: `verify` (with the browser journeys), `scan` and `images` ([run](https://github.com/Bineesh627/Field-CRM/actions/runs/51141499945)) |
+| Real phones, real email | **Not tested** |
 | Development database and running stack | Not touched; 012 and 013 are not applied to them |
 
 Found and corrected during this verification:
@@ -384,6 +390,91 @@ or for an item at the moment it was being archived.
 - Only administrators adjust stock; purchase costs are recorded but stock is not valued (PO-24).
 - First-time fix uses a 30-day window, and an arrival is on time within 15 minutes (PO-27).
 - Only administrators may export data.
+
+## What Phase 7 contains
+
+Migrations `014_whatsapp.sql` and `015_ai_suggestions.sql`. The request calls them 012 and 013; those numbers were
+already used by Phase 6 and are on GitHub, so they are not changed.
+
+**WhatsApp**, through Meta's Cloud API:
+
+| # | Requested | Built |
+| --- | --- | --- |
+| 1, 2 | Channels, lookup and verification | Each company enters its own number and token. It is used only after Meta has confirmed them; a number belongs to one company |
+| 3, 7, 8 | Webhook, event storage, deduplication | Signature first, then one stored event per message and delivery step, processed by the worker in one transaction |
+| 4, 6 | Sending and delivery status | A queue in the database. Status only moves forward |
+| 5 | Templates | Loaded from Meta, where they are written and approved. Needed when the customer has not written for 24 hours |
+| 9 | Rate limits | Per number for sending, per sender for the bot, per address for forged posts |
+| 10 | Retries and dead letters | Five attempts for sending, three rounds of five for events. What is left waits for a person, who can try again |
+| 11 | Bot sessions | A menu for known customers in English and Arabic: own open jobs, service request, fetch a person. Quiet once a person has written |
+| 12 | Message history | By conversation and by customer |
+
+Also: STOP and START words, and an inbox that shows who waits for an answer.
+
+**AI**, with Claude and fixed rules:
+
+| # | Requested | Kind | Accepting it |
+| --- | --- | --- | --- |
+| 1 | Lead scoring | Model | Saves the score on the lead |
+| 2 | Lead summaries | Model | Adds a note to the lead |
+| 3 | Communication drafts | Model | Sends the message, which can be changed first |
+| 4 | Job summaries | Model | Marks it as read |
+| 5 | Service recommendations | Model | Creates a new lead |
+| 6 | Follow-up suggestions | Model and rule | Plans the follow-up |
+| 7 | SLA risk alerts | Rule | Marks it as seen |
+| 8 | Operational insights | Model, figures only | Marks it as read |
+
+The safety rules asked for and how each is kept are in [SECURITY_MODEL.md](SECURITY_MODEL.md).
+
+### The requested tests
+
+| Requested | Where |
+| --- | --- |
+| Identical webhooks many times, in turn and at once; no duplicate messages or business effects | `tests/integration/whatsapp.spec.ts` |
+| Isolation of channels between companies | The same, and `tests/security/database-isolation.spec.ts` |
+| Rate limits and signature verification | `tests/integration/whatsapp.spec.ts` |
+| Suggestions without approval change nothing: 21 tables compared before and after | `tests/integration/ai.spec.ts` |
+| Approval, also five times at once; rejection; too late; record changed; missing right | `tests/integration/ai.spec.ts` |
+| The AI login cannot change any table but its proposals | `tests/security/ai-role.spec.ts` |
+| Message, answer, draft, acceptance and audit trail in a browser | `e2e/screens.spec.ts` |
+
+### Verification of Phase 7 (2026-12-23, local machine)
+
+| Check | Result |
+| --- | --- |
+| Lint, typecheck, build | Pass |
+| Unit and app tests | 148 of 148 pass |
+| Integration, security and sync tests | 412 of 412 pass |
+| Browser journeys (Edge) | 19 of 19 pass; every new screen in both languages, on desktop and tablet |
+| Migrations 001 to 015 | Apply to an empty database, and to one holding companies from migration 006 |
+| Real WhatsApp, real AI model | **Not tried**: a local stand-in answered in the formats that Meta and the SDK document |
+| CI, Docker images | **Not run** for Phase 7 |
+| Development database and running stack | Not touched |
+
+Found and corrected during this verification:
+
+- Two messages sent within one second could be shown in the wrong order, as Meta's times are whole seconds.
+- The bot interrupted people: it answered a greeting meant for a colleague, and a "thank you" after staff had written.
+- Three older tests were unreliable, not the code they test: the dashboard figures between 23:31 and midnight in
+  Dubai, the browser journeys once they passed 50 sign-ins in 15 minutes, and a journey that left the page before
+  its sign-out had arrived.
+
+### Limits of Phase 7
+
+- The quality of the model's answers has not been judged. Try it with a few real leads before relying on it.
+- Taking names out finds what is on record. A misspelt or unrecorded name can reach the model.
+- Pictures, voice messages and documents from customers are noted but not fetched. Templates can only be filled in
+  the text.
+- Phone numbers must be on record with their country code to be matched to a customer.
+- If one suggestion is accepted, others about the same lead can become out of date, since the lead has changed.
+- Payment reminders, portal links and SLA warnings still go by email only.
+- Staff can be handed no conversation of their own: everybody with the right sees the whole inbox.
+
+### To confirm
+
+- The limits and periods listed in [ARCHITECTURE_DECISIONS.md](ARCHITECTURE_DECISIONS.md) under Phase 7 decisions.
+- That customers' agreement and the law where you work allow sending the redacted text to Anthropic, which keeps it
+  for 30 days.
 
 ## Scheduling rules (decided 2026-12-22)
 
@@ -453,6 +544,7 @@ Each has a working behaviour today. Changing one is a change request.
 4. Confirm ADR-022 to ADR-024 as built in Phase 4.
    For Phase 6: acceptance, its "To confirm" list, the tax rules, rates and invoice fields for the UAE and
    India, and the choice of a payment gateway.
+   For Phase 7: acceptance, its "To confirm" list, a Meta app and an Anthropic API key for a first real trial.
 5. Housekeeping: the architecture filename (R-02) and the default branch (R-03; the checkout is on `master`).
 
 ## Log
@@ -485,3 +577,6 @@ Each has a working behaviour today. Changing one is a change request.
 | 2026-12-22 | Phase 5 approval | Approved by the product owner as complete. Arabic review, real phones and email, and the built choices stay open. Phase 6 not started |
 | 2026-12-22 | Phase 6 decisions | UAE and India, strict invoicing, gateway later, only completed jobs use a visit, SLA from job creation, reserving optional |
 | 2026-12-22 | Phase 6 commercial operations | Migrations 012 and 013, commercial modules, screens in all three apps, reports and exports; verified as above. Awaits acceptance |
+| 2026-12-23 | Phase 6 validation and push | Migration 012 tested on legacy invoices; two stock races fixed; `phase-3` pushed at `95e3f07`; `verify`, `scan` and `images` passed |
+| 2026-12-23 | Phase 7 decisions | Meta Cloud API, Claude plus fixed rules, agreement per company with details removed, bot for customers |
+| 2026-12-23 | Phase 7 WhatsApp and AI | Migrations 014 and 015, webhook, queue, bot, inbox, AI proposals with approval, restricted database login; verified as above. Awaits acceptance |

@@ -49,6 +49,7 @@ async function fillPortalTables(tenant: TestTenant): Promise<void> {
   const { rows } = await api.query<{ id: string; customer_id: string }>('SELECT id, customer_id FROM jobs LIMIT 1');
   const job = rows[0]!;
   await fillCommercialTables(tenant, job);
+  await fillMessagingTables(tenant);
   const hash = () => createHash('sha256').update(randomUUID()).digest('hex');
   const link = await api.query<{ id: string }>(
     `INSERT INTO portal_links (tenant_id,customer_id,token_hash,expires_at,created_by)
@@ -154,6 +155,27 @@ async function fillCommercialTables(tenant: TestTenant, job: { id: string; custo
     `INSERT INTO invoice_reminders (tenant_id,invoice_id,customer_id,offset_days,sent_to) VALUES ($1,$2,$3,7,'x@x.example')`, [t, id, job.customer_id]);
   await api.query(
     `INSERT INTO export_jobs (tenant_id,kind,from_day,to_day,requested_by) VALUES ($1,'jobs','2026-01-01','2026-01-31',$2)`, [t, me]);
+}
+
+/** Phase 7 tables. */
+async function fillMessagingTables(tenant: TestTenant): Promise<void> {
+  const [t, me] = [tenant.id, tenant.adminId];
+  const one = async (sql: string, values: unknown[]) => (await api.query(sql, values)).rows[0].id as string;
+  const channel = await one(
+    `INSERT INTO whatsapp_channels (tenant_id,provider_number_id,business_account_id,access_token,created_by) VALUES ($1,'123456','123456','x',$2) RETURNING id`, [t, me]);
+  const contact = await one(`INSERT INTO whatsapp_contacts (tenant_id,phone) VALUES ($1,'971501234567') RETURNING id`, [t]);
+  await api.query(
+    `INSERT INTO message_templates (tenant_id,business_account_id,name,language,category,body,provider_status,usable)
+     VALUES ($1,'123456','n','en','UTILITY','b','APPROVED',true)`, [t]);
+  await api.query(`INSERT INTO webhook_events (tenant_id,provider,event_key,channel_id,kind,payload) VALUES ($1,'meta','k',$2,'message','{}')`, [t, channel]);
+  await api.query(
+    `INSERT INTO messages (tenant_id,channel_id,contact_id,direction,origin,kind,body,provider_id) VALUES ($1,$2,$3,'in','customer','text','b','p')`, [t, channel, contact]);
+  await api.query(`INSERT INTO bot_sessions (tenant_id,contact_id,state,language,expires_at) VALUES ($1,$2,'menu','en',now() + interval '1 hour')`, [t, contact]);
+  await api.query(`INSERT INTO ai_settings (tenant_id,changed_by) VALUES ($1,$2)`, [t, me]);
+  await api.query(`INSERT INTO ai_runs (tenant_id,kind,target_entity,target_id,requested_by) VALUES ($1,'operational_insight','tenant',$1,$2)`, [t, me]);
+  await api.query(
+    `INSERT INTO ai_suggestions (tenant_id,kind,payload,confidence,source_type,prompt_version,source_refs,target_entity,target_id,expires_at)
+     VALUES ($1,'follow_up','{}',1,'rules','x','[1]','lead',gen_random_uuid(),now() + interval '1 day')`, [t]);
 }
 
 /** Phase 2 tables. Signup already filled the workflows, forms, job types and transitions. */
@@ -452,6 +474,10 @@ describe('row-level security under the API login', () => {
         'DELETE FROM quotation_revisions',
         'UPDATE sla_escalations SET threshold_percent = threshold_percent',
         'DELETE FROM portal_links',
+        'DELETE FROM messages',
+        `UPDATE messages SET body = 'other'`,
+        'DELETE FROM ai_suggestions',
+        `UPDATE ai_suggestions SET confidence = 0`,
       ]) {
         expect(await sqlState(api, statement), statement).toBe(INSUFFICIENT_PRIVILEGE);
       }

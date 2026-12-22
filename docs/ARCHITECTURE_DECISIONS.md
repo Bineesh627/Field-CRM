@@ -65,7 +65,7 @@ PO-01 to PO-12 are Revision 4 §12, in its order. PO-13 is from Revision 3. The 
 | PO-25 | 6 | SLA: which jobs or contracts have one, clock start, pause and stop, calendars, and whether tickets have SLAs. **Decided 2026-12-22: every job, from its creation** (see below) |
 | PO-26 | 6 | Contracts: do due visits create jobs automatically? Pricing and renewal rules? **Decided 2026-12-22: no; staff create each visit with one click** |
 | PO-27 | 6 | KPI definitions: first-time-fix denominator, revisit window, arrival tolerance. How is customer feedback collected? |
-| PO-30 | 7 | WhatsApp provider, AI provider, consent to send customer data to an AI model, and whether the bot serves staff, customers or both |
+| PO-30 | 7 | WhatsApp provider, AI provider, consent to send customer data to an AI model, and whether the bot serves staff, customers or both. **Decided 2026-12-23** (see Phase 7 decisions) |
 | PO-28 | Production | Platform operator: who can suspend, support or close a tenant? Is subscription billing in scope? |
 | PO-29 | Production | Hosting region, data residency, retention and deletion rules, RPO and RTO |
 
@@ -132,6 +132,22 @@ Built with these defaults, **awaiting confirmation**:
 | PO-24 | Only administrators adjust stock, with a reason. Purchase costs are recorded; stock is not valued |
 | PO-27 | First-time fix: completed jobs that are not a revisit themselves and had none within 30 days. Arrival tolerance: 15 minutes. The definition is shown next to every figure |
 | PO-22 | Payment reminders and SLA warnings by email only, until WhatsApp in Phase 7 |
+
+### Phase 7 decisions (product owner, 2026-12-23)
+
+| ID | Decision | What follows |
+| --- | --- | --- |
+| PO-30 | Meta's Cloud API for WhatsApp | One Meta app for the whole installation, whose secret and verify token are server settings. Each company enters its own number, business account and access token, stored encrypted |
+| PO-30 | Claude, plus fixed rules | `claude-opus-5-6` for scores, summaries, drafts and insights, only when a person asks. SLA risks and quiet leads come from fixed rules, without a model. Anthropic keeps requests for 30 days |
+| PO-30 | Agreement per company, details removed | Off until an administrator turns it on. Names, phone numbers, emails and addresses on record are replaced before anything is sent |
+| PO-30 | The bot answers customers | Menu only, no model. Sessions belong to a WhatsApp contact, not to a staff user as the draft schema had it |
+| G-25 | Events for unknown numbers are acknowledged and not stored | They belong to no company. The log counts them without their content |
+| C-24 | `cf_ai` reads selected columns, `leads` included | Narrower than the architecture's whole tables: no names, contact details, money or secrets |
+
+Built with these defaults, **awaiting confirmation**: ten messages a minute per sender before the bot stops
+answering; no automatic second sending when Meta's answer was lost; suggestions valid from one day (messages)
+to fourteen days; a hundred AI requests a day per company; SLA risk from 75% of the time; a lead counts as quiet
+after three days. Payment reminders, portal links and SLA warnings still go by email only.
 
 ## 3. Conflicts
 

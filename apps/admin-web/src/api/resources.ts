@@ -5,10 +5,11 @@ import type {
   JobFeedback, JobSla, JobType, Lead, LeadTimelineEntry, OperationsReport, Page, PortalLink, PurchaseOrder, PurchaseOrderDetail, Quotation,
   QuotationDetail, Reading, RoleLabel, SalesReport, ServiceRequest, SlaPolicy, StockLevel, StockLocation, StockMovement, StockReport,
   StockReservation, StockUseHold, Survey, SyncReview, SyncReviewDetail, TaxRate, TechnicianMetrics, TenantSettings, UserSummary, Workflow,
+  AiRun, AiSettings, Conversation, Message, MessageTemplate, Suggestion, WebhookEvent, WhatsAppSetup,
 } from '@core-field/shared-types';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { api, apiBlob } from './client.js';
-import { type Params, useAll, useGet, useWrite, withParams } from './hooks.js';
+import { type Params, useAll, useGet, useLive, useWrite, withParams } from './hooks.js';
 
 const V1 = '/api/v1';
 const at = (path: string, id: string | null) => (id ? `${V1}/${path}/${id}` : null);
@@ -99,6 +100,18 @@ export const useJobSla = (jobId: string) => useGet<{ sla: JobSla | null }>('jobs
 export const useSlaJobs = (params: Params) => useGet<Page<JobSla>>('jobs', withParams(`${V1}/sla/jobs`, params));
 export const useSlaPolicies = () => useGet<SlaPolicy[]>('sla', `${V1}/sla/policies`);
 export const useSlaCalendar = () => useGet<BusinessCalendar>('sla', `${V1}/sla/calendar`);
+
+/** Messages arrive without anybody pressing a key, so these look again by themselves. */
+export const useConversations = (params: Params) => useLive<Page<Conversation>>('messages', withParams(`${V1}/conversations`, params));
+export const useConversation = (id: string) => useLive<Conversation>('messages', `${V1}/conversations/${id}`);
+export const useMessages = (params: Params) => useLive<Page<Message>>('messages', withParams(`${V1}/messages`, { limit: 100, ...params }));
+export const useTemplates = () => useGet<MessageTemplate[]>('whatsapp', `${V1}/whatsapp/templates`);
+export const useWhatsApp = () => useGet<WhatsAppSetup>('whatsapp', `${V1}/whatsapp/channels`);
+export const useDeadEvents = () => useGet<Page<WebhookEvent>>('whatsapp', `${V1}/whatsapp/events`);
+export const useAiSettings = () => useGet<AiSettings>('ai', `${V1}/ai/settings`);
+export const useAiRuns = (targetId: string) => useLive<Page<AiRun>>('ai', withParams(`${V1}/ai/requests`, { targetId, limit: 20 }));
+export const useSuggestions = (params: Params, enabled = true) =>
+  useLive<Page<Suggestion>>('ai', enabled ? withParams(`${V1}/ai/suggestions`, params) : null);
 
 /** Every write marks these as out of date, because any of them may have changed a figure. */
 const report = <T>(name: string) => (period: Params) => useGet<T>('reports', withParams(`${V1}/reports/${name}`, period));
@@ -248,6 +261,21 @@ export const commands = {
   updateSlaPolicy: (id: string, body: unknown) => patch(`sla/policies/${id}`, body),
   setSlaCalendar: (body: unknown) => put('sla/calendar', body),
   requestExport: (body: unknown) => post('exports', body),
+
+  sendMessage: (body: unknown) => post('messages', body),
+  retryMessage: (id: string) => post(`messages/${id}/retry`, {}),
+  linkConversation: (id: string, customerId: string | null) => put(`conversations/${id}/customer`, { customerId }),
+  finishConversation: (id: string) => post(`conversations/${id}/done`, {}),
+  addChannel: (body: unknown) => post('whatsapp/channels', body),
+  updateChannel: (id: string, body: unknown) => patch(`whatsapp/channels/${id}`, body),
+  verifyChannel: (id: string, version: number) => post(`whatsapp/channels/${id}/verify`, { version }),
+  disableChannel: (id: string, version: number) => post(`whatsapp/channels/${id}/disable`, { version }),
+  syncTemplates: (id: string) => post(`whatsapp/channels/${id}/templates/sync`, {}),
+  retryEvent: (id: string) => post(`whatsapp/events/${id}/retry`, {}),
+
+  setAi: (body: unknown) => put('ai/settings', body),
+  askAi: (body: unknown) => post('ai/requests', body),
+  decideSuggestion: (id: string, decision: 'accept' | 'reject', body: unknown) => post(`ai/suggestions/${id}/${decision}`, body),
 };
 
 export { useWrite };

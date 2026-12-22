@@ -6,6 +6,7 @@ export interface TestDatabase {
   migratorUrl: string;
   apiUrl: string;
   workerUrl: string;
+  aiUrl: string;
   adminUrl: string;
 }
 
@@ -21,6 +22,7 @@ const PASSWORDS = {
   migrator: 'test-migrator-password',
   api: 'test-api-password',
   worker: 'test-worker-password',
+  ai: 'test-ai-login-password',
 };
 
 export default async function setup(project: TestProject) {
@@ -51,7 +53,7 @@ export default async function setup(project: TestProject) {
   await migrate(migratorUrl);
   const migrator = new pg.Client({ connectionString: migratorUrl });
   await migrator.connect();
-  await provisionLogins(migrator, { apiPassword: PASSWORDS.api, workerPassword: PASSWORDS.worker });
+  await provisionLogins(migrator, { apiPassword: PASSWORDS.api, workerPassword: PASSWORDS.worker, aiPassword: PASSWORDS.ai });
   await migrator.end();
 
   const superuser = new URL(adminUrl);
@@ -60,6 +62,7 @@ export default async function setup(project: TestProject) {
     migratorUrl,
     apiUrl: urlFor('cf_api_login', PASSWORDS.api),
     workerUrl: urlFor('cf_worker_login', PASSWORDS.worker),
+    aiUrl: urlFor('cf_ai_login', PASSWORDS.ai),
     adminUrl: superuser.toString(),
   });
   project.provide('redisUrl', redisUrl);

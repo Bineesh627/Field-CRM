@@ -25,7 +25,7 @@ afterAll(async () => {
 });
 
 describe('migrations', () => {
-  it('applied 001 to 013 in order on a clean database', async () => {
+  it('applied 001 to 015 in order on a clean database', async () => {
     const { rows } = await owner.query('SELECT name FROM pgmigrations ORDER BY id');
     expect(rows.map((r) => r.name)).toEqual([
       '001_extensions_roles_rls',
@@ -41,19 +41,13 @@ describe('migrations', () => {
       '011_customer_portal',
       '012_commercial',
       '013_sla_reminders_exports',
+      '014_whatsapp',
+      '015_ai_suggestions',
     ]);
   });
 
   it('do nothing on a second run over a populated database', async () => {
     expect(await migrate(inject('database').migratorUrl)).toEqual([]);
-  });
-
-  it('create no table from a later phase', async () => {
-    const { rows } = await owner.query(
-      `SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r'
-       AND relname IN ('messages','ai_suggestions')`,
-    );
-    expect(rows).toEqual([]);
   });
 
   it('are run by an identity that is neither superuser nor able to bypass RLS', async () => {
@@ -92,7 +86,7 @@ describe('upgrading a populated Phase 1 database', () => {
         ids.push(rows[0].id);
       }
 
-      expect(await migrate(urlOf(migratorUrl))).toHaveLength(7);
+      expect(await migrate(urlOf(migratorUrl))).toHaveLength(9);
       const { rows } = await db.query(
         `SELECT tenant_id, count(*)::int AS n FROM workflow_transitions GROUP BY tenant_id`,
       );

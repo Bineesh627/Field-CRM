@@ -29,6 +29,7 @@ async function main(command: string | undefined): Promise<void> {
       provisionLogins(client, {
         apiPassword: required('API_DB_PASSWORD'),
         workerPassword: required('WORKER_DB_PASSWORD'),
+        aiPassword: process.env['AI_DB_PASSWORD'] || undefined,
       }),
     );
     console.log('Runtime logins provisioned');

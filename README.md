@@ -93,6 +93,20 @@ npm run dev:field
 The admin app is then at http://localhost:5173. In development the API describes itself at
 `/api/v1/openapi.json`; a reviewed copy is in `docs/openapi.json`.
 
+## WhatsApp and AI
+
+Both are optional and off until they are set up. The variables are explained in `.env.example`.
+
+**WhatsApp** needs one Meta app for the whole installation. Set `WHATSAPP_APP_SECRET`,
+`WHATSAPP_VERIFY_TOKEN` and `CREDENTIALS_KEY`, then enter `https://<your domain>/webhooks/whatsapp` and the
+verify token in the app's WhatsApp settings and subscribe to `messages`. Meta has to reach that address over
+HTTPS, so it cannot be tried on localhost without a tunnel. Each company then adds its number under
+**Settings, WhatsApp**.
+
+**AI** needs `ANTHROPIC_API_KEY` for the worker and `AI_DB_PASSWORD` for its restricted database login. Run
+`npm run db:provision` after adding the password. Outside Docker, set `AI_DATABASE_URL` for the worker as well.
+Each company's administrator then agrees under **Settings, AI**.
+
 ## Test
 
 The integration and security suites need a disposable PostgreSQL 16 server, Redis and

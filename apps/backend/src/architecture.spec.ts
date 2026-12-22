@@ -30,6 +30,8 @@ const ALLOWED: Record<string, string[]> = {
   devices: ['audit'],
   sync: ['audit', 'jobs', 'workflows'],
   portal: ['audit', 'jobs', 'billing'],
+  whatsapp: ['audit', 'customers', 'portal'],
+  ai: ['audit', 'crm', 'customers', 'sla', 'whatsapp'],
 };
 
 describe('module boundaries', () => {

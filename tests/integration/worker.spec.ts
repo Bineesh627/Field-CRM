@@ -29,7 +29,7 @@ describe('outbox through BullMQ', () => {
     const connection = new Redis(inject('redisUrl'), { maxRetriesPerRequest: null });
     const options = { connection, prefix: t.config.QUEUE_PREFIX };
     const queue = new Queue('background', options);
-    const deps = { config: t.config, db: t.workerDb, mailer: t.mailer };
+    const deps = t.worker;
     const worker = new Worker('background', (job) => handleOutboxJob(deps, job.data as OutboxJob), options);
     const failures: string[] = [];
     worker.on('failed', (_job, error) => failures.push(error.message));
@@ -70,7 +70,7 @@ describe('outbox through BullMQ', () => {
     const { rows } = await admin.query(`SELECT id FROM outbox WHERE payload->>'userId' = $1`, [user.id]);
     const before = t.mailer.sent.length;
     await handleOutboxJob(
-      { config: t.config, db: t.workerDb, mailer: t.mailer },
+      t.worker,
       { tenantId: b.id, outboxId: rows[0].id },
     );
     expect(t.mailer.sent.length).toBe(before);

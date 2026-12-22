@@ -43,6 +43,8 @@ describe('routes', () => {
       [
         'get /health/live',
         'get /health/ready',
+        // Meta has no session. Its signature is checked instead: tests/integration/whatsapp.spec.ts.
+        'get /webhooks/whatsapp',
         'post /api/v1/auth/invitation/accept',
         'post /api/v1/auth/login',
         'post /api/v1/auth/password/forgot',
@@ -50,6 +52,7 @@ describe('routes', () => {
         'post /api/v1/auth/refresh',
         'post /api/v1/signup',
         'post /api/v1/signup/verify',
+        'post /webhooks/whatsapp',
       ].sort(),
     );
     // The one way into the portal. Everything else there needs the session it opens.

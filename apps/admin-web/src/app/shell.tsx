@@ -1,6 +1,7 @@
 import type { Permission } from '@core-field/shared-types';
 import { Component, type ReactNode, useEffect, useState } from 'react';
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
+import { AI_PERMISSIONS, SuggestionList } from '../features/ai.js';
 import { AssetDetail, AssetList } from '../features/assets.js';
 import { AuditHistory } from '../features/audit.js';
 import { Calendar } from '../features/calendar.js';
@@ -9,10 +10,12 @@ import { Dashboard } from '../features/dashboard.js';
 import { DeviceList } from '../features/devices.js';
 import { Dispatch } from '../features/dispatch.js';
 import { FormEditor, FormList } from '../features/forms.js';
+import { AiSettingsPage, WhatsAppSettings } from '../features/integrations.js';
 import { JobDetail } from '../features/job-detail.js';
 import { JobList } from '../features/jobs.js';
 import { LeadDetail, LeadList } from '../features/leads.js';
 import { MapView } from '../features/map.js';
+import { ConversationList, ConversationScreen } from '../features/messages.js';
 import { ServiceRequestList } from '../features/portal.js';
 import { ReviewDetail, ReviewList } from '../features/reviews.js';
 import { ContractDetail, ContractList } from '../features/contracts.js';
@@ -31,7 +34,7 @@ import { useAuth, useSession } from './session.js';
 
 interface Screen {
   path: string;
-  permission: Permission;
+  permission: Permission | readonly Permission[];
   element: ReactNode;
 }
 
@@ -48,6 +51,8 @@ const NAV: Array<{ to: string; label: MessageKey; permission?: Permission | read
   { to: '/assets', label: 'nav.assets', permission: 'asset.view' },
   { to: '/jobs', label: 'nav.jobs', permission: 'job.view' },
   { to: '/requests', label: 'nav.requests', permission: 'job.create' },
+  { to: '/messages', label: 'nav.messages', permission: 'message.view' },
+  { to: '/suggestions', label: 'nav.ai', permission: AI_PERMISSIONS },
   { to: '/dispatch', label: 'nav.dispatch', permission: 'job.assign' },
   { to: '/calendar', label: 'nav.calendar', permission: 'job.view' },
   { to: '/map', label: 'nav.map', permission: 'job.view' },
@@ -75,6 +80,9 @@ const SCREENS: Screen[] = [
   { path: '/jobs', permission: 'job.view', element: <JobList /> },
   { path: '/jobs/:id', permission: 'job.view', element: <JobDetail /> },
   { path: '/requests', permission: 'job.create', element: <ServiceRequestList /> },
+  { path: '/messages', permission: 'message.view', element: <ConversationList /> },
+  { path: '/messages/:id', permission: 'message.view', element: <ConversationScreen /> },
+  { path: '/suggestions', permission: AI_PERMISSIONS, element: <SuggestionList /> },
   { path: '/dispatch', permission: 'job.assign', element: <Dispatch /> },
   { path: '/calendar', permission: 'job.view', element: <Calendar /> },
   { path: '/map', permission: 'job.view', element: <MapView /> },
@@ -117,6 +125,8 @@ const SCREENS: Screen[] = [
   { path: '/settings', permission: 'settings.manage', element: <Settings section="company" /> },
   { path: '/settings/tax', permission: 'settings.manage', element: <Settings section="tax" /> },
   { path: '/settings/localization', permission: 'settings.manage', element: <Settings section="localization" /> },
+  { path: '/settings/whatsapp', permission: 'settings.manage', element: <WhatsAppSettings /> },
+  { path: '/settings/ai', permission: 'settings.manage', element: <AiSettingsPage /> },
   { path: '/audit', permission: 'audit.view', element: <AuditHistory /> },
 ];
 
@@ -181,7 +191,7 @@ export function Shell() {
                 <Route
                   key={screen.path}
                   path={screen.path}
-                  element={can(screen.permission) ? screen.element : <Notice message="state.forbidden" />}
+                  element={[screen.permission].flat().some((p) => can(p)) ? screen.element : <Notice message="state.forbidden" />}
                 />
               ))}
               <Route path="*" element={<Notice message="state.notFound" />} />

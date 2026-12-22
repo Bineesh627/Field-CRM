@@ -34,7 +34,7 @@ Status: **requirements and plan**. No control is implemented yet. Source: Revisi
 | Migration owner | Deployment only | Owns tables; never available to the application |
 | `cf_api` via `cf_api_login` | Yes | Tenant data under RLS; no update or delete on append-only tables |
 | `cf_ai` via `cf_ai_login` | Yes | Reads approved tables, inserts suggestions |
-| `cf_provisioner` | No (ADR-016) | Owns the three pre-tenant functions |
+| `cf_provisioner` | No (ADR-016) | Owns the four pre-tenant functions |
 | Worker role | Yes (ADR-014) | As `cf_api`, plus listing tenant IDs for sweeps |
 | Retention role | Separately controlled | Audit archiving under an approved policy |
 
@@ -127,14 +127,15 @@ Status: **requirements and plan**. No control is implemented yet. Source: Revisi
 4. **Cross-tenant sweeps (G-02).** The tempting fix is a role that bypasses RLS. ADR-014 avoids that.
 5. **Slug lookup reveals which companies are customers.** This is inherent in subdomains; rate limits reduce it.
 6. **CSRF is not mentioned** in the architecture, although refresh and portal sessions use cookies.
-7. **`cf_ai` can read whole customer rows.** Limit columns, or confirm what may reach a model (PO-30).
+7. ~~`cf_ai` can read whole customer rows.~~ Settled in Phase 7: it reads listed columns only.
 
 ## 5. Stated limitations
 
 - Browser encryption does not protect against a compromised phone or active XSS (§4.1).
 - A revoked device that stays offline keeps its data until it reconnects or local retention expires
   (7 days, `OFFLINE_WINDOW_DAYS`). Retention runs on the phone, so it is applied when the app is opened.
-- A duplicate WhatsApp message is possible if a worker dies between sending and recording (Rev 3).
+- If a worker dies between sending a WhatsApp message and recording it, the message is marked as unknown and is
+  not sent again by itself. A person who sends it again may send a duplicate.
 - No country-specific privacy, tax or e-invoicing compliance is claimed.
 
 ### Field app as built (Phase 4)
@@ -188,8 +189,32 @@ Status: **requirements and plan**. No control is implemented yet. Source: Revisi
   would run as a formula are made harmless.
 - The portal shows only issued invoices, sent quotations and the customer's own contracts. It never shows
   drafts, office notes or purchase costs.
-- **Not covered:** there is no payment gateway, so no webhook signature is checked anywhere yet.
+- **Not covered:** there is no payment gateway, so no payment webhook exists.
+
+### WhatsApp and AI as built (Phase 7)
+
+| ID | How |
+| --- | --- |
+| SEC-40 | The HMAC over the raw bytes is compared in constant time before the body is parsed or any table is read. Events are unique per company; everything an event causes happens in the transaction that marks it processed. A replay finds the event, or later the message itself, and does nothing |
+| SEC-41 | The model gets no tools. Outsiders' text is sent only as JSON data, apart from the instructions. The bot is a fixed menu and never reaches the model |
+| SEC-42 | `cf_ai_login` can read 13 tables, only the listed columns, and insert proposals. It cannot update or delete anything. The worker refuses to start with a stronger login |
+| SEC-43 | One transaction locks the proposal and its record, checks the end, the version and the person's right to do the same by hand, and applies the change through the ordinary service. Approval and execution are separate audit entries |
+
+- **The company** is found from the number inside the signed payload, never from an address or header. A number
+  counts only after Meta has confirmed that the company's token may use it.
+- **Access tokens** are sealed with AES-256-GCM under `CREDENTIALS_KEY`, tied to company and number, and are
+  never returned, logged or audited.
+- **Nothing is sent twice by the system.** If Meta's answer is lost, the message is marked as unknown and only a
+  person can send it again. Meta's later report settles it, because every message carries our own ID.
+- **The model's answer** has to match a strict schema, name only sources it was given, and hold no phone number,
+  email or link. Otherwise it is discarded.
+- **What accepting can do** is a closed list in `kinds.ts`: score a lead, add a note, plan a follow-up, create a
+  lead, send a message, or nothing. Approving quotations, changing jobs, invoices, payments and stock are not on
+  it, and a test keeps it so.
+- **Stated limits.** Redaction finds what is on record and what looks like a number, email or link. A name nobody
+  has recorded, or a misspelt one, can reach the model. Whoever holds a customer's phone can see the status and
+  time of their open jobs through the bot. Message texts are stored unencrypted in the database, like other notes.
 
 ## 6. Still to be decided
 
-PO-14 to PO-17 (sign-in, MFA, signup, permissions), PO-06 and PO-07 (offline retention, GPS), PO-28 to PO-30 (operator access, retention and residency, AI data sharing).
+PO-14 to PO-17 (sign-in, MFA, signup, permissions), PO-06 and PO-07 (offline retention, GPS), PO-28 and PO-29 (operator access, retention and residency).

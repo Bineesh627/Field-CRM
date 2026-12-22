@@ -90,7 +90,7 @@ describe('CSV import', () => {
       [a.id, first.id],
     );
     await handleOutboxJob(
-      { config: t.config, db: t.workerDb, mailer: t.mailer },
+      t.worker,
       { tenantId: a.id, outboxId: event.rows[0].id },
     );
     expect(await count('leads')).toBe(leads);
@@ -107,7 +107,7 @@ describe('CSV import', () => {
       `SELECT id FROM outbox WHERE tenant_id = $1 AND payload->>'importId' = $2`,
       [a.id, queued.id],
     );
-    const deps = { config: t.config, db: t.workerDb, mailer: t.mailer };
+    const deps = t.worker;
     await abandonOutboxJob(deps, { tenantId: a.id, outboxId: event.rows[0].id });
     await t.deliverOutbox();
 

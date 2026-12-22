@@ -12,6 +12,7 @@ import {
   PageHeader, Pager, Select, TextArea,
 } from '../ui/index.js';
 import { useDebounced, useListState } from '../ui/list-state.js';
+import { SuggestionsCard } from './ai.js';
 import { CustomerPicker, emptySlot, instantsOf, SlotFields, usePeople } from './shared.js';
 
 export function LeadList() {
@@ -150,6 +151,7 @@ function LeadView({ lead }: { lead: Lead }) {
             <dt>{t('common.email')}</dt><dd><Ltr>{lead.email ?? '—'}</Ltr></dd>
             <dt>{t('lead.service')}</dt><dd dir="auto">{lead.service ?? '—'}</dd>
             <dt>{t('lead.source')}</dt><dd dir="auto">{lead.source ?? '—'}</dd>
+            {lead.score !== null && <><dt>{t('lead.score')}</dt><dd>{t('ai.score', { n: lead.score })}</dd></>}
             <dt>{t('common.notes')}</dt><dd dir="auto">{lead.notes ?? '—'}</dd>
             {lead.lostReason && (<><dt>{t('common.reason')}</dt><dd dir="auto">{lead.lostReason}</dd></>)}
           </dl>
@@ -160,6 +162,7 @@ function LeadView({ lead }: { lead: Lead }) {
             </p>
           )}
         </Card>
+        <SuggestionsCard targetId={lead.id} kinds={['lead_score', 'lead_summary', 'follow_up']} open={open} />
         <Card title={t('lead.timeline')}>
           <Loaded query={timeline}>
             {(page) => (

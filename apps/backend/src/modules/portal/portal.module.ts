@@ -15,5 +15,6 @@ import { TicketsService } from './tickets.service.js';
   imports: [AuditModule, JobsModule, BillingModule],
   controllers: [PortalSessionController, PortalController, PortalStaffController],
   providers: [PortalSessionService, PortalRecordsService, PortalLinksService, TicketsService, FeedbackService],
+  exports: [TicketsService],
 })
 export class PortalModule {}

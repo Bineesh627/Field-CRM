@@ -10,6 +10,7 @@ export const RUNTIME_ROLES = [
   'cf_provisioner',
   'cf_api_login',
   'cf_worker_login',
+  'cf_ai_login',
 ];
 
 const PRIVILEGES = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE'] as const;
@@ -93,7 +94,39 @@ export const EXPECTED_API_GRANTS: Record<string, string> = {
   payment_reminder_rules: 'SID',
   invoice_reminders: 'SI',
   export_jobs: 'SIU',
+  whatsapp_channels: 'SIU',
+  whatsapp_contacts: 'SIU',
+  message_templates: 'SIU',
+  webhook_events: 'SIUD',
+  messages: 'SIU',
+  bot_sessions: 'SIUD',
+  ai_settings: 'SIU',
+  ai_runs: 'SIU',
+  ai_suggestions: 'SIU',
   pgmigrations: '',
+};
+
+/**
+ * Everything the AI login may read, column by column (SEC-42). Names, phone numbers, emails and
+ * addresses are left out on purpose. Besides this it may insert suggestions, and nothing else.
+ */
+export const EXPECTED_AI_COLUMNS: Record<string, string[]> = {
+  tenants: ['id', 'timezone', 'locale'],
+  ai_settings: ['tenant_id', 'enabled'],
+  leads: ['tenant_id', 'id', 'service', 'notes', 'source', 'status', 'next_follow_up_at', 'version', 'created_at'],
+  lead_activities: ['tenant_id', 'id', 'lead_id', 'activity_type', 'details', 'occurred_at'],
+  customers: ['tenant_id', 'id', 'version', 'created_at', 'archived_at'],
+  jobs: [
+    'tenant_id', 'id', 'number', 'customer_id', 'asset_id', 'job_type_id', 'status_id', 'description', 'priority', 'starts_at',
+    'ends_at', 'exception', 'exception_reason', 'actual_started_at', 'actual_completed_at', 'cancelled_at', 'version', 'created_at',
+  ],
+  job_events: ['tenant_id', 'id', 'job_id', 'kind', 'data', 'occurred_at'],
+  job_types: ['tenant_id', 'id', 'name'],
+  workflow_statuses: ['tenant_id', 'id', 'label', 'category'],
+  assets: ['tenant_id', 'id', 'customer_id', 'name', 'installed_on', 'archived_at'],
+  contracts: ['tenant_id', 'id', 'customer_id', 'starts_on', 'ends_on', 'visits_total'],
+  messages: ['tenant_id', 'id', 'customer_id', 'direction', 'kind', 'body', 'throttled', 'at'],
+  job_sla_instances: ['tenant_id', 'job_id', 'status', 'response_breached_at', 'resolution_breached_at'],
 };
 
 interface TableRow {
@@ -111,6 +144,7 @@ const ALSO_CUSTOMER_DATA = new Set([
   'customers', 'payments', 'quotation_revisions', 'quotation_lines', 'invoice_lines', 'invoice_line_taxes',
   'credit_note_lines', 'refunds', 'payment_events', 'items', 'stock_locations', 'stock_balances',
   'purchase_orders', 'purchase_order_lines', 'goods_receipts', 'goods_receipt_lines', 'export_jobs',
+  'whatsapp_channels', 'message_templates', 'webhook_events', 'bot_sessions', 'ai_settings', 'ai_runs', 'ai_suggestions',
 ]);
 
 interface PolicyRow {
@@ -232,7 +266,7 @@ export async function checkGrants(db: ClientBase): Promise<string[]> {
   );
   const roles = await db.query<{ name: string }>(
     'SELECT rolname AS name FROM pg_roles WHERE rolname = ANY($1)',
-    [['cf_api', 'cf_api_login', 'cf_worker', 'cf_worker_login', 'cf_ai']],
+    [['cf_api', 'cf_api_login', 'cf_worker', 'cf_worker_login', 'cf_ai', 'cf_ai_login']],
   );
 
   for (const { name: table } of tables.rows) {
@@ -249,8 +283,24 @@ export async function checkGrants(db: ClientBase): Promise<string[]> {
       const actual = PRIVILEGES.filter((p) => rows[0]![p])
         .map((p) => p[0])
         .join('');
-      const wanted = role === 'cf_ai' ? '' : expected; // nothing for AI until Phase 7
+      const wanted = role.startsWith('cf_ai') ? (table === 'ai_suggestions' ? 'SI' : '') : expected;
       if (actual !== wanted) violations.push(`${role} on ${table}: has "${actual}", expected "${wanted}"`);
+    }
+  }
+
+  for (const { name: role } of roles.rows.filter((r) => r.name.startsWith('cf_ai'))) {
+    const { rows } = await db.query<{ table: string; column: string; reads: boolean; writes: boolean }>(
+      `SELECT c.relname AS table, a.attname AS column, has_column_privilege($1, c.oid, a.attnum, 'SELECT') AS reads,
+              has_column_privilege($1, c.oid, a.attnum, 'INSERT') OR has_column_privilege($1, c.oid, a.attnum, 'UPDATE') AS writes
+       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_attribute a ON a.attrelid = c.oid
+       WHERE n.nspname = 'public' AND c.relkind IN ('r','p','v','m') AND a.attnum > 0 AND NOT a.attisdropped
+         AND c.relname <> 'ai_suggestions'`,
+      [role],
+    );
+    for (const r of rows) {
+      const wanted = EXPECTED_AI_COLUMNS[r.table]?.includes(r.column) ?? false;
+      if (r.reads !== wanted) violations.push(`${role} on ${r.table}.${r.column}: ${r.reads ? 'may' : 'cannot'} read it`);
+      if (r.writes) violations.push(`${role} on ${r.table}.${r.column}: may write it`);
     }
   }
 
@@ -262,6 +312,10 @@ export async function checkGrants(db: ClientBase): Promise<string[]> {
     ['cf_api', 'change_stock_balance(uuid,uuid,uuid,numeric,numeric)', false],
     ['public', 'change_stock_balance(uuid,uuid,uuid,numeric,numeric)', false],
     ['cf_worker', 'list_tenant_ids()', true],
+    ['cf_api', 'lookup_channel(text)', true],
+    ['public', 'lookup_channel(text)', false],
+    ['cf_ai', 'lookup_channel(text)', false],
+    ['cf_ai', 'list_tenant_ids()', false],
     ['cf_ai', 'lookup_tenant(text)', false],
     ['cf_ai', 'signup_tenant(text,text,text,text,text,text,text)', false],
     ['public', 'lookup_tenant(text)', false],

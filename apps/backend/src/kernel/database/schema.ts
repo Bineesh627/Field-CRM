@@ -1,8 +1,9 @@
 import type { StaffRole } from '@core-field/shared-types';
 import type {
-  AttachmentKind, ExportKind, ExportStatus, InvoiceDocument, InvoiceState, MovementReason, PaymentMethod, Priority,
-  PurchaseOrderStatus, QuotationStatus, ReservationStatus, ReviewReason, ReviewStatus, SlaStatus, SlaTarget,
-  StockLocationKind, TicketStatus,
+  AttachmentKind, BotState, ChannelStatus, ExportKind, ExportStatus, InvoiceDocument, InvoiceState, MessageDirection, MessageKind,
+  MessageOrigin, MessageStatus, MovementReason, PaymentMethod, Priority, PurchaseOrderStatus, QuotationStatus, RequestableKind,
+  ReservationStatus, ReviewReason, ReviewStatus, SlaStatus, SlaTarget, StockLocationKind, SuggestionKind, SuggestionStatus,
+  SuggestionTarget, TicketStatus, WebhookEventStatus,
 } from '@core-field/validation';
 import type { ColumnType, Generated } from 'kysely';
 
@@ -254,6 +255,8 @@ export interface Schema {
     converted_job_id: string | null;
     conversion_source: string | null;
     lost_reason: string | null;
+    score: number | null;
+    scored_at: Timestamp | null;
     version: Version;
     created_by: string | null;
     created_at: CreatedAt;
@@ -921,6 +924,153 @@ export interface Schema {
     customer_id: string;
     rating: number;
     comment: string | null;
+    created_at: CreatedAt;
+  };
+  whatsapp_channels: {
+    id: Generated<string>;
+    tenant_id: string;
+    provider: Generated<'meta'>;
+    provider_number_id: string;
+    business_account_id: string;
+    access_token: string;
+    display_number: string | null;
+    verified_name: string | null;
+    status: Generated<ChannelStatus>;
+    bot_enabled: Generated<boolean>;
+    messages_per_minute: Generated<number>;
+    problem: string | null;
+    verified_at: Timestamp | null;
+    created_by: string;
+    version: Version;
+    created_at: CreatedAt;
+    updated_at: CreatedAt;
+  };
+  whatsapp_contacts: {
+    id: Generated<string>;
+    tenant_id: string;
+    phone: string | null;
+    provider_user_id: string | null;
+    profile_name: string | null;
+    customer_id: string | null;
+    linked_by: string | null;
+    opted_out_at: Timestamp | null;
+    needs_person_at: Timestamp | null;
+    last_channel_id: string | null;
+    last_inbound_at: Timestamp | null;
+    last_message_at: Timestamp | null;
+    created_at: CreatedAt;
+  };
+  message_templates: {
+    id: Generated<string>;
+    tenant_id: string;
+    business_account_id: string;
+    name: string;
+    language: string;
+    category: string;
+    body: string;
+    parameters: Json;
+    named: boolean;
+    provider_status: string;
+    usable: boolean;
+    synced_at: CreatedAt;
+  };
+  webhook_events: {
+    id: Generated<string>;
+    tenant_id: string;
+    provider: 'meta';
+    event_key: string;
+    channel_id: string;
+    kind: 'message' | 'status';
+    payload: Json;
+    status: Generated<WebhookEventStatus>;
+    attempts: Generated<number>;
+    last_error: string | null;
+    received_at: CreatedAt;
+    queued_at: CreatedAt;
+    processed_at: Timestamp | null;
+  };
+  messages: {
+    id: Generated<string>;
+    seq: Computed<string>;
+    tenant_id: string;
+    channel_id: string;
+    contact_id: string;
+    customer_id: string | null;
+    direction: MessageDirection;
+    origin: MessageOrigin;
+    kind: MessageKind;
+    body: string | null;
+    template_id: string | null;
+    parameters: ColumnType<unknown, string | undefined, never>;
+    sent_by: string | null;
+    provider_id: string | null;
+    dedupe_key: string | null;
+    throttled: Generated<boolean>;
+    status: MessageStatus | null;
+    attempts: Generated<number>;
+    next_attempt_at: Timestamp | null;
+    error_code: string | null;
+    error: string | null;
+    at: CreatedAt;
+    claimed_at: Timestamp | null;
+    sent_at: Timestamp | null;
+    delivered_at: Timestamp | null;
+    read_at: Timestamp | null;
+    failed_at: Timestamp | null;
+    suggestion_id: string | null;
+  };
+  bot_sessions: {
+    tenant_id: string;
+    contact_id: string;
+    state: BotState;
+    language: 'en' | 'ar';
+    updated_at: CreatedAt;
+    expires_at: Timestamp;
+  };
+  ai_settings: {
+    tenant_id: string;
+    enabled: Generated<boolean>;
+    daily_limit: Generated<number>;
+    changed_by: string;
+    changed_at: CreatedAt;
+  };
+  ai_runs: {
+    id: Generated<string>;
+    tenant_id: string;
+    kind: RequestableKind;
+    target_entity: SuggestionTarget;
+    target_id: string;
+    instructions: string | null;
+    status: Generated<'queued' | 'completed' | 'failed'>;
+    error_code: string | null;
+    model: string | null;
+    input_tokens: number | null;
+    output_tokens: number | null;
+    requested_by: string;
+    created_at: CreatedAt;
+    finished_at: Timestamp | null;
+  };
+  ai_suggestions: {
+    id: Generated<string>;
+    tenant_id: string;
+    run_id: string | null;
+    kind: SuggestionKind;
+    payload: Json;
+    confidence: Decimal;
+    source_type: 'model' | 'rules';
+    model: string | null;
+    prompt_version: string;
+    source_refs: Json;
+    target_entity: SuggestionTarget;
+    target_id: string;
+    target_version: number | null;
+    status: Generated<SuggestionStatus>;
+    reviewed_by: string | null;
+    reviewed_at: Timestamp | null;
+    review_note: string | null;
+    applied_at: Timestamp | null;
+    result: ColumnType<unknown, string | null | undefined, string | null>;
+    expires_at: Timestamp;
     created_at: CreatedAt;
   };
 }

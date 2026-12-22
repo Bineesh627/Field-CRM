@@ -166,6 +166,24 @@ export const AUDIT_ACTIONS = [
   'reminder_rules.updated',
   'export.requested',
   'export.downloaded',
+  'whatsapp_channel.created',
+  'whatsapp_channel.updated',
+  'whatsapp_channel.verified',
+  'whatsapp_channel.disabled',
+  'whatsapp_templates.synced',
+  'whatsapp_contact.linked',
+  'whatsapp_contact.opted_out',
+  'whatsapp_contact.opted_in',
+  'webhook_event.retried',
+  'message.queued',
+  'ai_settings.updated',
+  'ai.requested',
+  'ai_suggestion.created',
+  'ai_suggestion.approved',
+  'ai_suggestion.executed',
+  'ai_suggestion.rejected',
+  'ai_suggestion.expired',
+  'ai_suggestion.stale',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 export const AUDIT_ENTITIES = [
@@ -207,6 +225,13 @@ export const AUDIT_ENTITIES = [
   'sla_calendar',
   'reminder_rules',
   'export',
+  'whatsapp_channel',
+  'whatsapp_contact',
+  'webhook_event',
+  'message',
+  'ai_settings',
+  'ai_run',
+  'ai_suggestion',
 ] as const;
 
 /** A shift is time the person works, or a break inside it. */
@@ -300,3 +325,40 @@ export const MAX_REPORT_DAYS = 366;
 /** KPI definitions (PO-27, documented defaults that the company has not yet confirmed). */
 export const REVISIT_WINDOW_DAYS = 30;
 export const ARRIVAL_TOLERANCE_MINUTES = 15;
+
+/** WhatsApp (Phase 7). */
+export const PROVIDER_ID_PATTERN = /^[0-9]{5,32}$/;
+export const CHANNEL_STATUSES = ['pending', 'active', 'disabled'] as const;
+export type ChannelStatus = (typeof CHANNEL_STATUSES)[number];
+export const MESSAGE_STATUSES = ['queued', 'sending', 'sent', 'delivered', 'read', 'failed'] as const;
+export type MessageStatus = (typeof MESSAGE_STATUSES)[number];
+export type MessageDirection = 'in' | 'out';
+export type MessageOrigin = 'customer' | 'staff' | 'bot' | 'ai';
+export type MessageKind = 'text' | 'template' | 'other';
+export type BotState = 'menu' | 'describe_request' | 'person';
+export type WebhookEventStatus = 'received' | 'processed' | 'dead';
+export const MAX_MESSAGE_LENGTH = 4096;
+/** Meta lets a company write freely for this long after the customer's last message. */
+export const REPLY_WINDOW_HOURS = 24;
+/** What one sender may send in a minute before their messages are only stored. */
+export const MAX_INBOUND_PER_MINUTE = 10;
+export const MAX_SEND_ATTEMPTS = 5;
+
+/** AI (Phase 7). None of these can approve, issue, pay, move stock or change a job's status. */
+export const SUGGESTION_KINDS = [
+  'lead_score', 'lead_summary', 'message_draft', 'job_summary', 'service_recommendation', 'follow_up', 'sla_risk',
+  'operational_insight',
+] as const;
+export type SuggestionKind = (typeof SUGGESTION_KINDS)[number];
+/** What a person can ask the model for. SLA risks come from a fixed rule. */
+export const REQUESTABLE_KINDS = [
+  'lead_score', 'lead_summary', 'message_draft', 'job_summary', 'service_recommendation', 'follow_up', 'operational_insight',
+] as const;
+export type RequestableKind = (typeof REQUESTABLE_KINDS)[number];
+export const SUGGESTION_STATUSES = ['proposed', 'accepted', 'rejected', 'expired', 'stale'] as const;
+export type SuggestionStatus = (typeof SUGGESTION_STATUSES)[number];
+export type SuggestionTarget = 'lead' | 'job' | 'customer' | 'tenant';
+export const TARGET_OF: Record<SuggestionKind, SuggestionTarget> = {
+  lead_score: 'lead', lead_summary: 'lead', follow_up: 'lead', message_draft: 'customer', service_recommendation: 'customer',
+  job_summary: 'job', sla_risk: 'job', operational_insight: 'tenant',
+};

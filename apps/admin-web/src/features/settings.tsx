@@ -11,17 +11,25 @@ import {
 
 type Section = 'company' | 'tax' | 'localization';
 
-export function Settings({ section }: { section: Section }) {
+export function SettingsTabs() {
   const { t } = useI18n();
   const { pathname } = useLocation();
+  const tab = (to: string, key: `settings.${Section | 'whatsapp' | 'ai'}`) => ({ to, label: t(key), current: pathname === to });
+  return (
+    <Tabs label={t('nav.settings')} tabs={[
+      tab('/settings', 'settings.company'), tab('/settings/tax', 'settings.tax'), tab('/settings/localization', 'settings.localization'),
+      tab('/settings/whatsapp', 'settings.whatsapp'), tab('/settings/ai', 'settings.ai'),
+    ]} />
+  );
+}
+
+export function Settings({ section }: { section: Section }) {
+  const { t } = useI18n();
   const settings = useSettings();
-  const tab = (to: string, key: `settings.${Section}`) => ({ to, label: t(key), current: pathname === to });
   return (
     <>
       <PageHeader title={t('nav.settings')} />
-      <Tabs label={t('nav.settings')} tabs={[
-        tab('/settings', 'settings.company'), tab('/settings/tax', 'settings.tax'), tab('/settings/localization', 'settings.localization'),
-      ]} />
+      <SettingsTabs />
       <Loaded query={settings}>{(data) => <SettingsForm key={section} section={section} settings={data} />}</Loaded>
       {section === 'tax' && <><TaxRates /><ReminderRules /></>}
     </>

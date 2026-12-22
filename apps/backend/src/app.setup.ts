@@ -11,6 +11,7 @@ import { LOGGER } from './kernel/logger.js';
 import { requestContext } from './kernel/request.js';
 
 const UPLOAD_ROUTE = /^\/api\/v1\/(attachments\/[^/?]+\/content|sync\/reviews\/[^/?]+\/files\/[^/?]+)\/?(\?|$)/i;
+const WEBHOOK_ROUTE = /^\/webhooks\/whatsapp\/?(\?|$)/i;
 const IMPORT_ROUTE = /^\/api\/v1\/imports\/[^/?]+\/?(\?|$)/i;
 
 /** Large bodies are read only on the route that takes them. Anywhere else they stay unread. */
@@ -26,6 +27,8 @@ export function configureApp(app: NestExpressApplication, config: Config): void 
   app.use(cookieParser());
   // Attachment bytes and CSV files arrive as raw bodies with their own limits.
   app.useBodyParser('raw', { type: accepts(UPLOAD_ROUTE, ALLOWED_UPLOAD_TYPES), limit: MAX_UPLOAD_BYTES });
+  // Meta signs the exact bytes, so they must reach the check unparsed.
+  app.useBodyParser('raw', { type: accepts(WEBHOOK_ROUTE, ['application/json']), limit: '3mb' });
   app.useBodyParser('text', { type: accepts(IMPORT_ROUTE, ['text/csv']), limit: MAX_CSV_BYTES });
   app.useGlobalPipes(
     new ValidationPipe({

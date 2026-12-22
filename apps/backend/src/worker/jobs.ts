@@ -4,6 +4,11 @@ import { issueAuthToken } from '../kernel/auth/auth-tokens.js';
 import { randomToken, sha256 } from '../kernel/auth/crypto.js';
 import { type Config, portalUrl, webUrl } from '../kernel/config.js';
 import type { Database, Tx } from '../kernel/database/database.js';
+import type { RedisService } from '../kernel/redis.js';
+import { abandonRequest, runRequest } from '../modules/ai/generator.js';
+import type { AiModel } from '../modules/ai/model.js';
+import { AiError } from '../modules/ai/output.js';
+import { expireSuggestions, proposeFollowUps, proposeSlaRisks } from '../modules/ai/rules.js';
 import { AuditService } from '../modules/audit/audit.service.js';
 import { InvoicesService } from '../modules/billing/invoices.service.js';
 import { PricingService } from '../modules/billing/pricing.service.js';
@@ -18,12 +23,22 @@ import {
   escalationMail, invitationMail, invoiceReminderMail, passwordResetMail, portalLinkMail,
 } from '../modules/notifications/messages.js';
 import { ExportsService } from '../modules/reports/exports.service.js';
+import { TicketsService } from '../modules/portal/tickets.service.js';
 import { SlaService } from '../modules/sla/sla.service.js';
+import { sendDue } from '../modules/whatsapp/delivery.service.js';
+import { EventsService, requeueEvents } from '../modules/whatsapp/events.service.js';
+import { MessagesService } from '../modules/whatsapp/messages.service.js';
+import type { WhatsAppProvider } from '../modules/whatsapp/provider.js';
 
 export interface WorkerDeps {
   config: Config;
   db: Database;
   mailer: Mailer;
+  redis: RedisService;
+  whatsapp: WhatsAppProvider;
+  /** Both are missing where the AI worker is not set up; requests then say so. */
+  aiDb: Database | null;
+  model: AiModel | null;
 }
 
 export interface OutboxJob {
@@ -92,11 +107,34 @@ export async function sweep(deps: Pick<WorkerDeps, 'db'>, now = new Date()): Pro
       (tx: Tx) => new SlaService(audit).sweep(tx, tenantId, now),
       (tx: Tx) => new StockService(audit, new ItemsService(audit)).expireReservations(tx, now),
       (tx: Tx) => remindersService().sweep(tx, tenantId),
-    ]) {
-      await deps.db.withTenant(tenantId, step).catch((error: unknown) => failures.push(error));
+      (tx: Tx) => requeueEvents(tx, tenantId, now),
+      (tx: Tx) => proposeSlaRisks(tx, tenantId, now),
+      (tx: Tx) => proposeFollowUps(tx, tenantId, now),
+      (tx: Tx) => expireSuggestions(tx, tenantId, now),
+    ] satisfies Array<(tx: Tx) => Promise<unknown>>) {
+      await deps.db.withTenant<unknown>(tenantId, step).catch((error: unknown) => failures.push(error));
     }
   }
   if (failures.length) throw new AggregateError(failures, `sweep failed: ${(failures[0] as Error).message}`);
+}
+
+function whatsappEvents(deps: Pick<WorkerDeps, 'db' | 'redis'>): EventsService {
+  const audit = new AuditService();
+  return new EventsService(deps.db, audit, new MessagesService(audit, new CustomersService(audit)), new TicketsService(deps.redis, audit));
+}
+
+/** Sends the WhatsApp messages that are due, one company after another. */
+export async function deliverMessages(deps: Pick<WorkerDeps, 'config' | 'db' | 'whatsapp'>, now = new Date()): Promise<number> {
+  let sent = 0;
+  const failures: unknown[] = [];
+  for (const tenantId of await listTenantIds(deps.db)) {
+    sent += await sendDue({ config: deps.config, db: deps.db, provider: deps.whatsapp }, tenantId, now).catch((error: unknown) => {
+      failures.push(error);
+      return 0;
+    });
+  }
+  if (failures.length) throw new AggregateError(failures, `delivery failed: ${(failures[0] as Error).message}`);
+  return sent;
 }
 
 function importProcessor(): ImportProcessor {
@@ -105,7 +143,7 @@ function importProcessor(): ImportProcessor {
 }
 
 /** Called once a job has used up its attempts. */
-export async function abandonOutboxJob(deps: WorkerDeps, job: OutboxJob): Promise<void> {
+export async function abandonOutboxJob(deps: WorkerDeps, job: OutboxJob, error?: Error): Promise<void> {
   await deps.db.withTenant(job.tenantId, async (tx) => {
     const event = await tx.selectFrom('outbox').select(['topic', 'payload'])
       .where('id', '=', job.outboxId).executeTakeFirst();
@@ -115,6 +153,12 @@ export async function abandonOutboxJob(deps: WorkerDeps, job: OutboxJob): Promis
     if (event?.topic === 'export.requested') {
       await new ExportsService(new AuditService()).abandon(tx, (event.payload as { exportId: string }).exportId);
     }
+    if (event?.topic === 'whatsapp.event') {
+      await whatsappEvents(deps).abandon(tx, (event.payload as { eventId: string }).eventId, error?.message ?? 'unknown');
+    }
+    if (event?.topic === 'ai.requested') {
+      await abandonRequest(deps.db, job.tenantId, (event.payload as { runId: string }).runId, error instanceof AiError ? error.code : 'UNAVAILABLE');
+    }
   });
 }
 
@@ -123,6 +167,10 @@ export async function abandonOutboxJob(deps: WorkerDeps, job: OutboxJob): Promis
  * retry issues a fresh one and retires the previous one.
  */
 export async function handleOutboxJob(deps: WorkerDeps, job: OutboxJob): Promise<void> {
+  // Waits for the model, so it must not hold this transaction open.
+  const run = await deps.db.withTenant(job.tenantId, (tx) => tx.selectFrom('outbox').select('payload')
+    .where('id', '=', job.outboxId).where('topic', '=', 'ai.requested').executeTakeFirst());
+  if (run) return runRequest(deps, job.tenantId, (run.payload as { runId: string }).runId);
   const mail = await deps.db.withTenant(job.tenantId, async (tx) => {
     const event = await tx
       .selectFrom('outbox')
@@ -133,6 +181,10 @@ export async function handleOutboxJob(deps: WorkerDeps, job: OutboxJob): Promise
     if (event.topic === 'import.requested') {
       const { importId } = event.payload as { importId: string };
       await importProcessor().run(tx, job.tenantId, importId);
+      return null;
+    }
+    if (event.topic === 'whatsapp.event') {
+      await whatsappEvents(deps).process(tx, job.tenantId, (event.payload as { eventId: string }).eventId);
       return null;
     }
     if (event.topic === 'portal.link_requested') {
@@ -223,6 +275,9 @@ export async function cleanup(deps: Pick<WorkerDeps, 'config' | 'db'>, now = new
       await tx.deleteFrom('outbox').where('published_at', '<', daysAgo(7)).execute();
       await tx.deleteFrom('portal_sessions').where('expires_at', '<', daysAgo(7)).execute();
       await new ExportsService(new AuditService()).expire(tx, now);
+      // The messages stay, and with them what makes a late repeat harmless.
+      await tx.deleteFrom('webhook_events').where('status', '=', 'processed').where('processed_at', '<', daysAgo(30)).execute();
+      await tx.deleteFrom('bot_sessions').where('expires_at', '<', now).execute();
     });
   }
 }

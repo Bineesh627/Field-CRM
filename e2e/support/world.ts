@@ -122,6 +122,13 @@ export async function signIn(page: Page, workspace: { url: string }, email: stri
   await expect(page.getByRole('navigation', { name: t('nav.main') })).toBeVisible();
 }
 
+/** Waits until it has happened: leaving the page at once can cancel the request. */
+export async function signOut(page: Page, language: Language = 'en'): Promise<void> {
+  const t = words(language);
+  await page.getByRole('button', { name: t('app.signOut') }).click();
+  await expect(page.getByLabel(t('auth.password'), { exact: true })).toBeVisible();
+}
+
 /** Opens a screen from the menu, which keeps the session as a person's click would. */
 export async function open(page: Page, language: Language, item: MessageKey): Promise<void> {
   const t = words(language);

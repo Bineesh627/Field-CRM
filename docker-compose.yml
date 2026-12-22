@@ -22,6 +22,10 @@ x-runtime-env: &runtime-env
   S3_ENDPOINT: http://storage:8333
   S3_ACCESS_KEY: ${S3_ACCESS_KEY:-core-field-dev}
   S3_SECRET_KEY: ${S3_SECRET_KEY:-dev-only-storage-secret}
+  # Optional. Without them WhatsApp is switched off.
+  CREDENTIALS_KEY: ${CREDENTIALS_KEY:-}
+  WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
+  WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-}
 
 # SeaweedFS answers anyone unless it is given identities, so write them before starting it.
 x-storage: &storage
@@ -103,6 +107,7 @@ services:
       MIGRATION_DATABASE_URL: postgres://cf_migrator:${MIGRATOR_PASSWORD}@postgres:5432/core_field
       API_DB_PASSWORD: ${API_DB_PASSWORD:?set API_DB_PASSWORD in .env}
       WORKER_DB_PASSWORD: ${WORKER_DB_PASSWORD:?set WORKER_DB_PASSWORD in .env}
+      AI_DB_PASSWORD: ${AI_DB_PASSWORD:-}
     depends_on:
       postgres: { condition: service_healthy }
 
@@ -125,6 +130,9 @@ services:
     environment:
       <<: *runtime-env
       DATABASE_URL: postgres://cf_worker_login:${WORKER_DB_PASSWORD}@postgres:5432/core_field
+      # Optional, and only here: the API never calls the model.
+      AI_DATABASE_URL: ${AI_DB_PASSWORD:+postgres://cf_ai_login:${AI_DB_PASSWORD}@postgres:5432/core_field}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }

@@ -1,7 +1,7 @@
 /** Rosters and leave as a dispatcher meets them, in English and in Arabic. */
 import { expect, test } from '@playwright/test';
 import {
-  createWorkspace, type Language, open, signIn, type Staff, words, type Workspace,
+  createWorkspace, type Language, open, signIn, signOut, type Staff, words, type Workspace,
 } from './support/world.js';
 
 const DAY = '2027-03-10';
@@ -61,7 +61,7 @@ for (const language of ['en', 'ar'] as const satisfies readonly Language[]) {
       await tryToBook('14:00', '15:00');
       await expect(dialog.getByRole('alert')).toContainText(language === 'ar' ? t('error.ASSIGNEE_OFF_SHIFT') : /shift/i);
       await dialog.getByRole('button', { name: t('common.cancel') }).click();
-      await page.getByRole('button', { name: t('app.signOut') }).click();
+      await signOut(page, language);
 
       // The technician checks in and asks for the day off.
       await signIn(page, workspace, tech.email, language);
@@ -77,14 +77,14 @@ for (const language of ['en', 'ar'] as const satisfies readonly Language[]) {
       await page.getByRole('button', { name: t('attendance.checkIn'), exact: true }).click();
       await page.getByRole('button', { name: t('attendance.checkOut'), exact: true }).click();
       await expect(page.getByRole('button', { name: t('attendance.checkIn'), exact: true })).toBeVisible();
-      await page.getByRole('button', { name: t('app.signOut') }).click();
+      await signOut(page, language);
 
       // Approval, then the dispatcher sees it and cannot book over it.
       await signIn(page, workspace, workspace.admin.email, language);
       await open(page, language, 'nav.team');
       await page.getByRole('button', { name: t('leave.approve'), exact: true }).click();
       await expect(page.getByRole('cell', { name: t('leaveStatus.approved'), exact: true })).toBeVisible();
-      await page.getByRole('button', { name: t('app.signOut') }).click();
+      await signOut(page, language);
 
       await signIn(page, workspace, dispatcher.email, language);
       await board();

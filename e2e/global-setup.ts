@@ -10,10 +10,11 @@ import path from 'node:path';
 import { migrate, provisionLogins } from '@core-field/database';
 import pg from 'pg';
 import { API_PORT, MAIL_DIR, SMTP_PORT, WEB_PORT } from './support/env.js';
+import { OUTSIDE_ENV, startOutside } from './support/outside.js';
 import { startMailSink } from './support/smtp.js';
 
 /** Throwaway credentials for a throwaway server, the same as the integration tests use. */
-const PASSWORDS = { migrator: 'test-migrator-password', api: 'test-api-password', worker: 'test-worker-password' };
+const PASSWORDS = { migrator: 'test-migrator-password', api: 'test-api-password', worker: 'test-worker-password', ai: 'test-ai-login-password' };
 
 async function reachable(url: string, child: ChildProcess): Promise<void> {
   for (let attempt = 0; attempt < 120; attempt++) {
@@ -50,12 +51,13 @@ export default async function setup() {
   await migrate(migratorUrl);
   const migrator = new pg.Client({ connectionString: migratorUrl });
   await migrator.connect();
-  await provisionLogins(migrator, { apiPassword: PASSWORDS.api, workerPassword: PASSWORDS.worker });
+  await provisionLogins(migrator, { apiPassword: PASSWORDS.api, workerPassword: PASSWORDS.worker, aiPassword: PASSWORDS.ai });
   await migrator.end();
 
   rmSync(MAIL_DIR, { recursive: true, force: true });
   mkdirSync(MAIL_DIR, { recursive: true });
   const sink = await startMailSink(SMTP_PORT, MAIL_DIR);
+  const outside = await startOutside();
 
   const env: NodeJS.ProcessEnv = {
     ...process.env,
@@ -77,6 +79,7 @@ export default async function setup() {
     S3_BUCKET: 'core-field-test',
     S3_ACCESS_KEY: 'core-field-test',
     S3_SECRET_KEY: 'test-only-storage-secret',
+    ...OUTSIDE_ENV,
   };
   const node = (script: string, args: string[], cwd: string, extra: NodeJS.ProcessEnv) =>
     spawn(process.execPath, [script, ...args], { cwd, env: { ...env, ...extra }, stdio: ['ignore', 'ignore', 'inherit'] });
@@ -84,7 +87,9 @@ export default async function setup() {
   const root = process.cwd();
   const children = [
     node('apps/backend/dist/main.js', [], root, { DATABASE_URL: urlFor('cf_api_login', PASSWORDS.api) }),
-    node('apps/backend/dist/worker.js', [], root, { DATABASE_URL: urlFor('cf_worker_login', PASSWORDS.worker) }),
+    node('apps/backend/dist/worker.js', [], root, {
+      DATABASE_URL: urlFor('cf_worker_login', PASSWORDS.worker), AI_DATABASE_URL: urlFor('cf_ai_login', PASSWORDS.ai),
+    }),
     node(path.join(root, 'node_modules/vite/bin/vite.js'), ['preview', '--config', path.join(root, 'e2e/preview.config.ts'), '--port', String(WEB_PORT), '--strictPort'],
       path.join(root, 'apps/admin-web'), { API_PROXY_TARGET: `http://127.0.0.1:${API_PORT}` }),
   ];
@@ -96,6 +101,8 @@ export default async function setup() {
       child.kill();
     })));
     await new Promise((resolve) => sink.close(resolve));
+    outside.closeAllConnections();
+    await new Promise((resolve) => outside.close(resolve));
     await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
     await admin.end();
   };

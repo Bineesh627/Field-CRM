@@ -10,8 +10,11 @@ import { AppModule } from '../../apps/backend/src/app.module.js';
 import { configureApp } from '../../apps/backend/src/app.setup.js';
 import { type Config, loadConfig } from '../../apps/backend/src/kernel/config.js';
 import { Database } from '../../apps/backend/src/kernel/database/database.js';
+import { RedisService } from '../../apps/backend/src/kernel/redis.js';
+import type { AiModel } from '../../apps/backend/src/modules/ai/model.js';
+import { MetaProvider } from '../../apps/backend/src/modules/whatsapp/meta.provider.js';
 import { type Mail, MAILER, type Mailer } from '../../apps/backend/src/modules/notifications/mailer.js';
-import { handleOutboxJob, type OutboxJob, relayOutbox } from '../../apps/backend/src/worker/jobs.js';
+import { abandonOutboxJob, deliverMessages, handleOutboxJob, type OutboxJob, relayOutbox, type WorkerDeps } from '../../apps/backend/src/worker/jobs.js';
 
 export const BASE_DOMAIN = 'cf.test';
 export const PASSWORD = 'Correct-horse-battery-9';
@@ -78,6 +81,11 @@ export async function startApp(overrides: Record<string, string> = {}) {
   await app.listen(0);
 
   const workerDb = new Database({ ...config, DATABASE_URL: database.workerUrl });
+  const aiDb = new Database({ ...config, DATABASE_URL: database.aiUrl });
+  /** What the worker process works with. A test puts its own model in. */
+  const worker: WorkerDeps = {
+    config, db: workerDb, mailer, redis: app.get(RedisService), whatsapp: new MetaProvider(config), aiDb, model: null as AiModel | null,
+  };
   const http = () => request(app.getHttpServer());
 
   /** A request on a tenant subdomain, as a signed-in user when a token is given. */
@@ -141,8 +149,9 @@ export async function startApp(overrides: Record<string, string> = {}) {
     return { id: me.body.tenant.id, slug, host, adminEmail: email, adminToken: token, adminId: me.body.user.id };
   }
 
-  /** Runs the worker's two steps for everything waiting in the outbox. */
-  async function deliverOutbox(): Promise<void> {
+  /** Runs the worker's two steps for everything waiting in the outbox. Returns what failed. */
+  async function deliverOutbox({ giveUp = false } = {}): Promise<Error[]> {
+    const failures: Error[] = [];
     const jobs: OutboxJob[] = [];
     await relayOutbox(workerDb, {
       add: async (_name: string, data: OutboxJob) => {
@@ -150,7 +159,16 @@ export async function startApp(overrides: Record<string, string> = {}) {
         return {} as never;
       },
     } as never);
-    for (const job of jobs) await handleOutboxJob({ config, db: workerDb, mailer }, job);
+    for (const job of jobs) {
+      if (!giveUp) await handleOutboxJob(worker, job);
+      else {
+        await handleOutboxJob(worker, job).catch(async (error: Error) => {
+          failures.push(error);
+          await abandonOutboxJob(worker, job, error);
+        });
+      }
+    }
+    return failures;
   }
 
   async function createUser(tenant: TestTenant, roles: StaffRole[], name = roles.join('-')) {
@@ -175,6 +193,7 @@ export async function startApp(overrides: Record<string, string> = {}) {
 
   async function close(): Promise<void> {
     await workerDb.onModuleDestroy();
+    await aiDb.onModuleDestroy();
     await app.close();
   }
 
@@ -183,6 +202,9 @@ export async function startApp(overrides: Record<string, string> = {}) {
     config,
     mailer,
     workerDb,
+    aiDb,
+    worker,
+    deliverMessages: (now?: Date) => deliverMessages(worker, now),
     http,
     as,
     login,

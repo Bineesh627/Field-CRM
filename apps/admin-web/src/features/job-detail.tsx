@@ -12,6 +12,7 @@ import { useI18n } from '../i18n/index.js';
 import {
   ActionForm, Badge, Button, Card, Checkbox, Dialog, Empty, ErrorNote, Field, Loaded, Ltr, PageHeader, Select, TextArea,
 } from '../ui/index.js';
+import { SuggestionsCard } from './ai.js';
 import { MoneyCard } from './quotations.js';
 import { JobSlaCard } from './sla.js';
 import { AssignDialog, isOpen, JobDialog, saveFile, StatusBadge, usePeople } from './shared.js';
@@ -44,6 +45,7 @@ function JobView({ job }: { job: Job }) {
         {can('execution.view') && <FeedbackCard job={job} />}
         {can('inventory.view') && <JobStockCard jobId={job.id} open={isOpen(job)} />}
         <MoneyCard customer={[job.customerId, job.customerName ?? '']} jobId={job.id} />
+        <SuggestionsCard targetId={job.id} kinds={['job_summary']} />
         <History job={job} />
       </div>
       <div>

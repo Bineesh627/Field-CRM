@@ -142,6 +142,20 @@ Cells: `all`, `asg` (assigned records), `own` (own records), `-`. A **●** mark
 | `report.view.personal` | all | all | - | - | own | own | - | - |
 | `report.export` ● | all | ? | ? | ? | - | - | ? | ? |
 
+**AI suggestions as built (Phase 7).** Seeing and rejecting needs the kind's review right. Accepting also needs
+the right to do the same by hand, so a supervisor can reject a lead score but not accept it.
+
+| Kind | Review with | Accept also needs |
+| --- | --- | --- |
+| Lead score, lead summary, follow-up | ai.review.leads | lead.edit |
+| Service recommendation | ai.review.leads | lead.edit, customer.view |
+| Message draft | any ai.review right | message.send, customer.view |
+| Job summary, SLA risk | ai.review.dispatch | job.view |
+| Operational insight | ai.review | report.view.operations |
+
+WhatsApp numbers, templates, failed events and the AI agreement belong to `settings.manage`. The
+`message.billing` right is not used yet.
+
 ### Areas added by Revision 4, all proposed
 
 Revision 4 names these permissions but maps no roles to them. Every cell here needs approval.

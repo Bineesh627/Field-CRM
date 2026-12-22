@@ -10,6 +10,8 @@ import {
   PageHeader, Pager, TextArea,
 } from '../ui/index.js';
 import { useDebounced, useListState } from '../ui/list-state.js';
+import { SuggestionsCard } from './ai.js';
+import { MessageHistoryCard } from './messages.js';
 import { PortalAccessCard } from './portal.js';
 import { MoneyCard } from './quotations.js';
 import { JobDialog, StatusBadge } from './shared.js';
@@ -241,6 +243,8 @@ function CustomerView({ customer }: { customer: Detail }) {
           </Card>
         )}
         <MoneyCard customer={[customer.id, customer.name]} archived={customer.archived} />
+        {can('message.view') && <MessageHistoryCard customerId={customer.id} />}
+        <SuggestionsCard targetId={customer.id} kinds={['message_draft', 'service_recommendation']} open={!customer.archived} />
       </div>
       <div>
         {can('portal.manage') && <PortalAccessCard customerId={customer.id} email={customer.email} archived={customer.archived} />}

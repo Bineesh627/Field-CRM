@@ -11,6 +11,6 @@ import { LeadsService } from './leads.service.js';
   imports: [AuditModule, CustomersModule, JobsModule, UsersModule],
   controllers: [LeadsController],
   providers: [LeadRecords, LeadsService],
-  exports: [LeadRecords],
+  exports: [LeadRecords, LeadsService],
 })
 export class CrmModule {}

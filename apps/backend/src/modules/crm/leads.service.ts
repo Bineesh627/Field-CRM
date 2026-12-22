@@ -99,6 +99,13 @@ export class LeadsService {
     return this.get(tx, id);
   }
 
+  /** Set only when a person accepts a suggested score. */
+  async setScore(tx: Tx, staff: Principal, id: string, version: number, score: number, note: string) {
+    await this.lock(tx, id, version);
+    await tx.updateTable('leads').set({ score, scored_at: new Date() }).where('id', '=', id).execute();
+    await this.records.activity(tx, staff, id, 'note_added', { note: `${score}/100. ${note}` });
+  }
+
   /** Appends to the timeline. A first call also moves a new lead on. */
   async addActivity(tx: Tx, staff: Principal, id: string, dto: LeadActivityDto) {
     const lead = await tx.selectFrom('leads').select('status').where('id', '=', id).forUpdate().executeTakeFirst();
@@ -198,14 +205,14 @@ function view(row: {
   id: string; name: string; phone: string | null; email: string | null; service: string | null;
   notes: string | null; source: string | null; status: string; next_follow_up_at: Date | null;
   assigned_to: string | null; customer_id: string | null; converted_job_id: string | null;
-  converted_at: Date | null; lost_reason: string | null; version: number; created_at: Date;
+  converted_at: Date | null; lost_reason: string | null; score: number | null; version: number; created_at: Date;
 }) {
   return {
     id: row.id, name: row.name, phone: row.phone, email: row.email, service: row.service,
     notes: row.notes, source: row.source, status: row.status,
     nextFollowUpAt: row.next_follow_up_at?.toISOString() ?? null,
     assignedTo: row.assigned_to, customerId: row.customer_id, jobId: row.converted_job_id,
-    convertedAt: row.converted_at?.toISOString() ?? null, lostReason: row.lost_reason,
+    convertedAt: row.converted_at?.toISOString() ?? null, lostReason: row.lost_reason, score: row.score,
     version: row.version, createdAt: row.created_at.toISOString(),
   };
 }

@@ -1,22 +1,27 @@
 /** Every screen opens without fault in both languages, the remaining editors save, and the customer portal works. */
 import { expect, test } from '@playwright/test';
 import { MESSAGES, type MessageKey } from '../apps/customer-portal/src/messages.js';
+import { customerWrites, sentTo } from './support/outside.js';
 import { proxyHeaders } from './support/proxy-headers.js';
-import { createWorkspace, expectNoSidewaysScroll, signIn, words, type Workspace } from './support/world.js';
+import { type Caller, createWorkspace, expectNoSidewaysScroll, signIn, words, type Workspace } from './support/world.js';
 
 const t = words('en');
 const portal = (language: 'en' | 'ar') => (key: MessageKey, values: Record<string, string> = {}) =>
   MESSAGES[key][language === 'ar' ? 1 : 0].replace(/\{(\w+)\}/g, (match, name: string) => values[name] ?? match);
 const p = portal('en');
 const ar = portal('ar');
+/** Meta's numbers are unique, and so is this workspace's. */
+const NUMBER_ID = '104000000000001';
 let workspace: Workspace;
+/** Signed in once: the app allows 50 sign-ins in 15 minutes from one address, for the whole run. */
+let admin: Caller;
 let paths: string[];
 
 test.describe.configure({ mode: 'serial' });
 
 test.beforeAll(async () => {
   workspace = await createWorkspace('screens');
-  const admin = await workspace.as(workspace.admin.email);
+  admin = await workspace.as(workspace.admin.email);
   const customer = await admin.post<{ id: string }>('/api/v1/customers', { name: 'Harbour Offices', phone: '+971500000003' });
   const lead = await admin.post<{ id: string }>('/api/v1/leads', { name: 'Palm Clinic', phone: '+971500000004' });
   const asset = await admin.post<{ id: string }>('/api/v1/assets', { customerId: customer.id, name: 'Rooftop unit' });
@@ -47,7 +52,14 @@ test.beforeAll(async () => {
   await admin.post('/api/v1/stock/reservations', { itemId: item.id, locationId: store.id, jobId: timed.id, qty: '1' });
   await admin.post('/api/v1/stock/use', { itemId: item.id, locationId: store.id, jobId: timed.id, qty: '2' });
   await admin.post('/api/v1/exports', { kind: 'invoices', from: day(-5), to: day(0) });
+  const channel = await admin.post<{ id: string; version: number }>('/api/v1/whatsapp/channels', { numberId: NUMBER_ID, businessAccountId: '987654', accessToken: 'test-only-access-token-0123' });
+  await admin.post(`/api/v1/whatsapp/channels/${channel.id}/verify`, { version: channel.version });
+  await admin.post(`/api/v1/whatsapp/channels/${channel.id}/templates/sync`, {});
+  await customerWrites(NUMBER_ID, '971500000003', 'The rooftop unit is loud');
+  let conversation = '';
+  await expect.poll(async () => (conversation = (await admin.get<{ items: Array<{ id: string }> }>('/api/v1/conversations')).items[0]?.id ?? '')).not.toBe('');
   paths = [
+    '/messages', `/messages/${conversation}`, '/suggestions', '/settings/whatsapp', '/settings/ai',
     '/quotations', `/quotations/${quotation.id}`, '/invoices', `/invoices/${invoice.id}`, '/contracts', '/contracts?due=true', `/contracts/${contract.id}`,
     '/stock', '/stock/levels', '/stock/movements', '/stock/reservations', '/stock/orders', `/stock/orders/${order.id}`, '/stock/holds', '/stock/places',
     '/sla', '/sla/policies', '/sla/hours', `/jobs/${timed.id}`,
@@ -136,7 +148,6 @@ test('equipment, contacts, workflow and role names can be changed', async ({ pag
 
 test('a customer approves extra work from a link, with no password', async ({ page, browser }) => {
   // The same company as above: signing up another would pass the signup limit for one run.
-  const admin = await workspace.as(workspace.admin.email);
   const customer = await admin.post<{ id: string }>('/api/v1/customers', { name: 'Marina Towers' });
   const types = await admin.get<Array<{ id: string }>>('/api/v1/job-types');
   const job = await admin.post<{ id: string }>('/api/v1/jobs', { customerId: customer.id, jobTypeId: types[0]!.id });
@@ -218,7 +229,6 @@ test('a customer approves extra work from a link, with no password', async ({ pa
 });
 
 test('a quotation becomes an invoice, is paid, credited and refunded, and the report agrees', async ({ page, browser }) => {
-  const admin = await workspace.as(workspace.admin.email);
   const customer = await admin.post<{ id: string }>('/api/v1/customers', { name: 'Creek Hotel' });
   const link = await admin.post<{ url: string }>(`/api/v1/customers/${customer.id}/portal-links`, { delivery: 'copy' });
   await signIn(page, workspace, workspace.admin.email);
@@ -304,4 +314,50 @@ test('a quotation becomes an invoice, is paid, credited and refunded, and the re
   await page.getByRole('link', { name: /Yearly care/ }).click();
   await page.getByRole('button', { name: new RegExp(t('contract.createVisit')) }).click();
   await expect(page).toHaveURL(/\/jobs\//);
+});
+
+test('a WhatsApp message is answered, and an AI draft goes out only once somebody accepts it', async ({ page }) => {
+  const phone = '971500000008';
+  const customer = await admin.post<{ id: string }>('/api/v1/customers', { name: 'Desert Rose Cafe', phone: `+${phone}` });
+  await customerWrites(NUMBER_ID, phone, 'Our unit is warm again');
+  await signIn(page, workspace, workspace.admin.email);
+  const dialog = page.getByRole('dialog');
+
+  // It turns up by itself, already linked to the customer, and is answered.
+  await page.goto(`${workspace.url}/messages?waiting=true`);
+  await page.getByRole('link', { name: /Desert Rose Cafe/ }).click({ timeout: 30_000 });
+  await expect(page.getByText('Our unit is warm again')).toBeVisible();
+  await page.getByLabel(t('messages.text')).fill('Sorry to hear that. We will call you.');
+  await page.getByRole('button', { name: t('messages.send'), exact: true }).click();
+  await expect.poll(() => sentTo(phone), { timeout: 20_000 }).toEqual(['Sorry to hear that. We will call you.']);
+  await expect(page.getByRole('list', { name: t('messages.conversation') }).getByText(t('messageStatus.sent'))).toBeVisible({ timeout: 20_000 });
+
+  // AI is off until an administrator agrees.
+  await page.goto(`${workspace.url}/customers/${customer.id}`);
+  await expect(page.getByText(t('ai.off'))).toBeVisible();
+  await page.goto(`${workspace.url}/settings/ai`);
+  await page.getByLabel(t('ai.enable')).check();
+  await page.getByRole('button', { name: t('common.save') }).click();
+  await expect(page.getByText(t('state.saved'))).toBeVisible();
+
+  await page.goto(`${workspace.url}/customers/${customer.id}`);
+  await page.getByRole('button', { name: t('askFor.message_draft') }).click();
+  await dialog.getByRole('button', { name: t('ai.ask') }).click();
+  const draft = page.locator('.suggestion');
+  await expect(draft).toContainText('Dear Desert Rose Cafe, is the air conditioning cooling well again?', { timeout: 30_000 });
+  await expect(draft).toContainText('80%');
+  await expect(draft).toContainText('claude-test');
+  // Proposed, and nothing more.
+  await page.waitForTimeout(6_000);
+  expect(await sentTo(phone)).toHaveLength(1);
+
+  await draft.getByRole('button', { name: t('ai.accept') }).click();
+  await dialog.getByLabel(t('messages.text')).fill('Dear Desert Rose Cafe, is it cooler now?');
+  await dialog.getByRole('button', { name: t('ai.confirmAccept') }).click();
+  await expect(draft).toContainText(t('suggestionStatus.accepted'));
+  await expect.poll(async () => (await sentTo(phone)).at(-1), { timeout: 20_000 }).toBe('Dear Desert Rose Cafe, is it cooler now?');
+  expect(await sentTo(phone)).toHaveLength(2);
+  await page.goto(`${workspace.url}/audit`);
+  await expect(page.getByRole('cell', { name: t('action.ai_suggestion.executed') }).first()).toBeVisible();
+  await expect(page.getByRole('cell', { name: t('action.ai_suggestion.approved') }).first()).toBeVisible();
 });

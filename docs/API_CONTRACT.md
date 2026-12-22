@@ -266,14 +266,30 @@ need an `Idempotency-Key`, except the two `PUT`s. Flag Ver needs the version tha
   `EXPORT_NOT_READY`, `EXPORT_EXPIRED` (410).
 - Not built: a payment gateway and its webhook, and ticket assignment and comments (P6-12).
 
-### Phase 7: WhatsApp and AI
+### Phase 7: WhatsApp and AI (as built)
 
 | Method and path | Permission | Flags |
 | --- | --- | --- |
-| `GET, POST /webhooks/whatsapp` | Provider signature | Fast acknowledgement, deduplicated by event key |
-| `GET /messages`, `POST /messages` | `message.*` | `dedupe_key` |
-| `GET /ai/suggestions` | `ai.review*` | |
-| `POST /ai/suggestions/:id/accept`, `/reject` | `ai.review*` and the underlying action's permission | I; stale check |
+| `GET /webhooks/whatsapp` | Verify token | Public; answers Meta's challenge |
+| `POST /webhooks/whatsapp` | `X-Hub-Signature-256` over the exact bytes | Public; stored once per event, then 200. Processing happens in the worker |
+| `GET`, `POST /api/v1/whatsapp/channels`; `PATCH /:id`; `POST /:id/verify`, `/disable`, `/templates/sync` | `settings.manage` | Ver. The access token is write-only |
+| `GET /api/v1/whatsapp/templates` | `message.view` | |
+| `GET /api/v1/whatsapp/events`; `POST /:id/retry` | `settings.manage` | I. Events put aside after three rounds of five attempts |
+| `GET /api/v1/conversations`, `/:id` | `message.view` | `?waiting=true` for those who wait for a person |
+| `PUT /api/v1/conversations/:id/customer`; `POST /:id/done` | `message.send` | |
+| `GET /api/v1/messages?contactId=` or `?customerId=` | `message.view` | A customer's history over all their numbers |
+| `POST /api/v1/messages`; `POST /:id/retry` | `message.send` | I. Puts it in the queue; the worker sends |
+| `GET /api/v1/ai/settings`; `PUT` | Signed in; `settings.manage` | |
+| `POST /api/v1/ai/requests`; `GET` | Depends on the kind, see RBAC_MATRIX.md | I. Answers 202; the worker asks the model |
+| `GET /api/v1/ai/suggestions` | Depends on the kind | `?status=&kind=&targetId=` |
+| `POST /api/v1/ai/suggestions/:id/accept`, `/reject` | The kind's review right, and for accepting the right to do the same by hand | I. Checks end and version of the record |
+
+- Error codes (409 unless said): `NOT_CONFIGURED` (503), `CHANNEL_TAKEN`, `WHATSAPP_REFUSED` (502), `NO_CHANNEL`,
+  `TEMPLATE_NEEDED`, `TEMPLATE_NOT_USABLE`, `CONTACT_OPTED_OUT`, `PHONE_NOT_INTERNATIONAL`,
+  `NUMBER_OF_ANOTHER_CUSTOMER`, `NOT_FAILED`, `ALREADY_RETRIED`, `AI_DISABLED`, `AI_LIMIT_REACHED` (429),
+  `ALREADY_ASKED`, `LEAD_CLOSED`, `SUGGESTION_STALE`, `SUGGESTION_EXPIRED`, `ALREADY_DECIDED`.
+- A failed message has an `errorCode`: Meta's own as `META_<code>`, or `OUTCOME_UNKNOWN`, `CONTACT_OPTED_OUT`,
+  `CHANNEL_DISABLED`, `NOT_REACHED`.
 
 ## 4. Uploads
 
