@@ -80,7 +80,7 @@ export default async function setup() {
   const children = [
     node('apps/backend/dist/main.js', [], root, { DATABASE_URL: urlFor('cf_api_login', PASSWORDS.api) }),
     node('apps/backend/dist/worker.js', [], root, { DATABASE_URL: urlFor('cf_worker_login', PASSWORDS.worker) }),
-    node(path.join(root, 'node_modules/vite/bin/vite.js'), ['preview', '--port', String(WEB_PORT), '--strictPort'],
+    node(path.join(root, 'node_modules/vite/bin/vite.js'), ['preview', '--config', path.join(root, 'e2e/preview.config.ts'), '--port', String(WEB_PORT), '--strictPort'],
       path.join(root, 'apps/admin-web'), { API_PROXY_TARGET: `http://127.0.0.1:${API_PORT}` }),
   ];
 

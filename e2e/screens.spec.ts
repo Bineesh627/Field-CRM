@@ -1,5 +1,6 @@
 /** Every screen opens without fault in both languages, and the remaining editors save. */
 import { expect, test } from '@playwright/test';
+import { proxyHeaders } from './support/proxy-headers.js';
 import { createWorkspace, expectNoSidewaysScroll, signIn, words, type Workspace } from './support/world.js';
 
 const t = words('en');
@@ -33,7 +34,15 @@ for (const language of ['en', 'ar'] as const) {
       // Asking for a session before signing in is answered 401, which is expected.
       if (response.status() >= 400 && response.url().includes('/api/') && !response.url().endsWith('/auth/refresh')) problems.push(`${response.status()} ${response.url()}`);
     });
+    // The browser reports here whatever the proxy's Content-Security-Policy stops.
+    await page.exposeFunction('cspViolation', (violation: string) => problems.push(violation));
+    await page.addInitScript(() => document.addEventListener('securitypolicyviolation', (e) => {
+      void (window as unknown as { cspViolation: (v: string) => void })
+        .cspViolation(`${e.violatedDirective} blocked ${e.blockedURI} on ${location.pathname}`);
+    }));
+    const opened = page.waitForResponse((response) => response.url() === `${workspace.url}/login`);
     await signIn(page, workspace, workspace.admin.email, language);
+    expect((await opened).headers()['content-security-policy']).toBe(proxyHeaders()['Content-Security-Policy']);
     for (const viewport of [{ width: 1366, height: 900 }, { width: 820, height: 1180 }]) {
       await page.setViewportSize(viewport);
       for (const path of paths) {

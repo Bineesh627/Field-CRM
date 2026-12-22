@@ -126,7 +126,6 @@ Task numbers are from [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).
 
 | Task | Still to do |
 | --- | --- |
-| P3-01 | Check the Content-Security-Policy against the built app behind the proxy |
 | P3-02 | Translate audit action and record names, and permission names; have the Arabic reviewed |
 | P3-03 | Workforce API and migration: shifts, leave, attendance (needs PO-07, PO-32) |
 | P3-04 | Refuse assignment during approved leave, including in parallel |
@@ -146,8 +145,8 @@ Task numbers are from [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).
 - The dispatch board has no drag and drop.
 - The Arabic wording has not been reviewed by a native speaker. What companies type, including the
   starter template, stays as typed. Audit actions and record types show as their English keys.
-- Browser journeys run against `vite preview`, so the proxy's Content-Security-Policy is not
-  exercised by them.
+- Browser journeys run against `vite preview` with the headers read from the proxy's
+  configuration, not against nginx itself. A map tile host would need adding to `img-src`.
 
 ## Unresolved business rules
 
@@ -205,3 +204,4 @@ Each has a working behaviour today. Changing one is a change request.
 | 2026-12-22 | Phase 2 acceptance | CI passed on `3d3d132`; accepted by the product owner |
 | 2026-12-22 | Phase 3 admin web app | Screens built and verified as above. Workforce scheduling not built |
 | 2026-12-22 | Phase 3 checkpoint | Checks rerun and committed on `phase-3`. Phase 3 stays open |
+| 2026-12-22 | P3-01 Content-Security-Policy | Every screen runs under the proxy policy with no violation, both languages. Policy unchanged |
