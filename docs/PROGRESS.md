@@ -106,7 +106,7 @@ customers, customer name and site; audit log filters; company time zone, locale 
 | Check | Result |
 | --- | --- |
 | Lint, typecheck, build | Pass |
-| Unit, web, integration and security tests | 213 of 213 pass |
+| Unit, web, integration and security tests | 214 of 214 pass |
 | Browser journeys (`npm run test:e2e`, Edge) | 8 of 8 pass |
 | Docker images `api` and `web` | Build |
 | Dependency audit (`npm audit --audit-level=high`) | No vulnerabilities |
@@ -131,7 +131,6 @@ Task numbers are from [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).
 | P3-04 | Refuse assignment during approved leave, including in parallel |
 | P3-07 | Availability on the dispatch board and calendar, which depends on P3-04 |
 | P3-08 | Base map (PO-34) and advisory route suggestions |
-| P3-09 | Test the remaining dashboard figures against the database: today, overdue, completed, exceptions and leads |
 | P3-10 | The phase gate: cannot pass until the items above are done, then CI and your acceptance |
 
 ### Not built or limited
@@ -165,6 +164,7 @@ Each has a working behaviour today. Changing one is a change request.
 | 9 | May a customer have several portal users? (PO-03) | Several contacts exist; portal users are not built. Decide before Phase 5 |
 | 10 | Can a job need several visits? (PO-04) | No: one visit per job, one or more technicians |
 | 11 | Are uploaded files scanned for malware? (G-24) | No |
+| 12 | Which day starts the week for "completed this week"? | Monday, in the company's time zone |
 
 ## Known issues
 
@@ -206,3 +206,4 @@ Each has a working behaviour today. Changing one is a change request.
 | 2026-12-22 | Phase 3 checkpoint | Checks rerun and committed on `phase-3`. Phase 3 stays open |
 | 2026-12-22 | P3-01 Content-Security-Policy | Every screen runs under the proxy policy with no violation, both languages. Policy unchanged |
 | 2026-12-22 | P3-02 names | Audit actions, record types and permissions are translated. Native-speaker review still open. One intermittent security test made exact |
+| 2026-12-22 | P3-09 Dashboard figures | Today, overdue, completed this week, exceptions and follow-ups checked against seeded records |
