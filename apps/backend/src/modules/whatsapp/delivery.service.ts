@@ -8,6 +8,7 @@ import { sql } from 'kysely';
 import type { Config } from '../../kernel/config.js';
 import type { Database, Tx } from '../../kernel/database/database.js';
 import { credentialsOf, isConfigured } from './channels.service.js';
+import { dropRefused } from './consent-rules.js';
 import { type Credentials, type OutboundMessage, ProviderError, type WhatsAppProvider } from './provider.js';
 
 const LOST_AFTER_MS = 5 * 60_000;
@@ -50,6 +51,13 @@ async function claim(tx: Tx, config: Config, now: Date): Promise<Claimed[]> {
       .where('direction', '=', 'out').where('claimed_at', '>', new Date(now.getTime() - 60_000)).executeTakeFirstOrThrow();
     const room = Math.min(BATCH, channel.messages_per_minute - Number(used));
     if (room <= 0) continue;
+    const next = await tx.selectFrom('messages').select(['id', 'contact_id']).where('channel_id', '=', channel.id).where('status', '=', 'queued')
+      .where('next_attempt_at', '<=', now).orderBy('next_attempt_at').orderBy('seq').limit(room).execute();
+    if (!next.length) continue;
+    // A STOP now waits until these are claimed, or has been counted. Much can have changed since they were queued.
+    await tx.selectFrom('whatsapp_contacts').select('id').where('id', 'in', next.map((n) => n.contact_id)).orderBy('id').forUpdate().execute();
+    const ids = next.map((n) => n.id);
+    await dropRefused(tx, { ids }, now);
     const due = await tx.selectFrom('messages as m')
       .innerJoin('whatsapp_contacts as w', (join) => join.onRef('w.tenant_id', '=', 'm.tenant_id').onRef('w.id', '=', 'm.contact_id'))
       .leftJoin('message_templates as t', (join) => join.onRef('t.tenant_id', '=', 'm.tenant_id').onRef('t.id', '=', 'm.template_id'))
@@ -57,8 +65,8 @@ async function claim(tx: Tx, config: Config, now: Date): Promise<Claimed[]> {
         'm.id', 'm.body', 'm.attempts', 'm.parameters', 'w.phone', 'w.provider_user_id', 't.name as template', 't.language', 't.named',
         't.parameters as names',
       ])
-      .where('m.channel_id', '=', channel.id).where('m.status', '=', 'queued').where('m.next_attempt_at', '<=', now)
-      .orderBy('m.next_attempt_at').orderBy('m.seq').limit(room).forUpdate('m').skipLocked().execute();
+      .where('m.id', 'in', ids).where('m.status', '=', 'queued')
+      .orderBy('m.next_attempt_at').orderBy('m.seq').forUpdate('m').skipLocked().execute();
     if (!due.length) continue;
     const credentials = credentialsOf(config, channel);
     await tx.updateTable('messages')

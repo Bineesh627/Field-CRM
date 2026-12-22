@@ -57,6 +57,9 @@ const DATABASE_ERRORS: Record<string, [number, string, string]> = {
   // Migration 016.
   CF007: [409, 'TAX_INVOICING_LOCKED', 'Invoices with tax cannot be issued until an accountant’s approval of the tax settings is recorded.'],
   CF008: [409, 'TAX_LINES_OUTDATED', 'The tax settings have changed since this draft was written. Edit and save it, then check the amounts.'],
+  // Migration 017.
+  CF009: [409, 'CONSENT_MISSING', 'This WhatsApp message may not be sent: consent is missing or withdrawn, or a template is needed.'],
+  CF010: [409, 'CONSENT_OUTDATED', 'This person has withdrawn their consent since then. Newer consent is needed.'],
 };
 
 @Catch()

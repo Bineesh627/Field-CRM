@@ -131,6 +131,28 @@ describe('customer portal', () => {
     expect(screen.getByText('Reg. 1')).toBeTruthy();
   });
 
+  it('takes the customer’s own choice about WhatsApp, in the words they read', async () => {
+    let service = 'missing';
+    const state = (): [number, unknown] => [200, { inUse: true, phone: '971501234567', service, marketing: 'missing' }];
+    serve({ ...signedIn, 'GET /whatsapp-consent': state, 'POST /whatsapp-consent': () => { service = 'granted'; return state(); } });
+    open('/portal/');
+    const card = await screen.findByRole('region', { name: 'WhatsApp messages' });
+    expect(card.textContent).toContain('I agree that Acme Cooling may send me WhatsApp messages about my requests');
+    expect(sent.some((s) => s.method === 'POST' && s.path.endsWith('/whatsapp-consent')), 'nothing is agreed by looking').toBe(false);
+    fireEvent.click(within(card).getByRole('button', { name: 'Agree to service messages' }));
+    await within(card).findByText('You agreed');
+    expect(sent.find((s) => s.method === 'POST' && s.path.endsWith('/whatsapp-consent'))?.body).toEqual({ purpose: 'service', agreed: true, language: 'en' });
+    expect(within(card).getByRole('button', { name: 'Agree to offers and news' })).toBeTruthy();
+  });
+
+  it('shows no WhatsApp choice for a company that does not use it', async () => {
+    serve({ ...signedIn, 'GET /whatsapp-consent': () => [200, { inUse: false, phone: null, service: 'missing', marketing: 'missing' }] });
+    open('/portal/');
+    await screen.findByRole('region', { name: 'Current work' });
+    await waitFor(() => expect(sent.some((s) => s.path.endsWith('/whatsapp-consent'))).toBe(true));
+    expect(screen.queryByRole('region', { name: 'WhatsApp messages' })).toBeNull();
+  });
+
   it('says so when the link no longer works', async () => {
     serve({ 'POST /session': refusal(401, 'PORTAL_LINK_INVALID') });
     open('/portal/#token=old-link-token-1234567890');

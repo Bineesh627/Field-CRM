@@ -368,6 +368,60 @@ test('a WhatsApp message is answered, and an AI draft goes out only once somebod
   await expect(page.getByRole('cell', { name: t('action.ai_suggestion.approved') }).first()).toBeVisible();
 });
 
+test('nobody is written to first without consent, and their own choice counts at once', async ({ page, browser }) => {
+  const phone = '971500000009';
+  const customer = await admin.post<{ id: string }>('/api/v1/customers', { name: 'Harbour Clinic', phone: `+${phone}` });
+  const link = await admin.post<{ url: string }>(`/api/v1/customers/${customer.id}/portal-links`, { delivery: 'copy' });
+  await signIn(page, workspace, workspace.admin.email);
+  const dialog = page.getByRole('dialog');
+  const card = page.getByRole('region', { name: t('consent.title') });
+  await page.goto(`${workspace.url}/customers/${customer.id}`);
+  await expect(card.getByText(t('consentState.missing'))).toHaveCount(2);
+
+  // Without consent the office is told so, and the server refuses.
+  const write = async () => {
+    await page.getByRole('button', { name: t('messages.write') }).click();
+    await dialog.getByLabel(t('messages.template')).selectOption({ label: 'visit_reminder (en)' });
+    await dialog.getByLabel(t('messages.value', { name: '1' })).fill('Harbour Clinic');
+    await dialog.getByLabel(t('messages.value', { name: '2' })).fill('Monday');
+  };
+  await write();
+  await expect(dialog.getByRole('status')).toContainText(t('consent.lacking.service'));
+  await dialog.getByRole('button', { name: t('messages.send'), exact: true }).click();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  // The office records what it was told. That is not consent to marketing.
+  await card.getByRole('button', { name: t('consent.record') }).click();
+  await dialog.getByLabel(t('consent.source')).selectOption('phone');
+  await dialog.getByRole('button', { name: t('common.save') }).click();
+  await expect(dialog).toBeHidden();
+  await expect(card.locator('dl').getByText(t('consentState.granted'))).toHaveCount(1);
+  await expect(card.getByRole('list', { name: t('consent.history') })).toContainText(t('consentSource.phone'));
+  await write();
+  await expect(dialog.getByRole('status')).toHaveCount(0);
+  await dialog.getByRole('button', { name: t('messages.send'), exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(async () => (await sentTo(phone)).length, { timeout: 20_000 }).toBe(1);
+
+  // The customer stops everything in the portal, on a phone and in Arabic.
+  const theirPhone = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const theirs = await theirPhone.newPage();
+  await theirs.goto(link.url);
+  await theirs.getByRole('button', { name: p('app.language') }).click();
+  const choice = theirs.getByRole('region', { name: ar('whatsapp.title') });
+  await expect(choice.getByText(ar('whatsapp.on'), { exact: true })).toHaveCount(1);
+  await expectNoSidewaysScroll(theirs);
+  await choice.getByRole('button', { name: ar('whatsapp.stop.service') }).click();
+  await expect(choice.getByText(ar('whatsapp.on'), { exact: true })).toHaveCount(0);
+  await theirPhone.close();
+
+  await page.reload();
+  await expect(card.locator('dl').getByText(t('consentState.withdrawn'))).toHaveCount(2);
+  await expect(card.getByRole('list', { name: t('consent.history') })).toContainText(t('consentSource.portal'));
+});
+
 test('no invoice with tax is issued until an administrator records an accountant’s approval', async ({ page }) => {
   const customer = await admin.post<{ id: string }>('/api/v1/customers', { name: 'Marina Gym' });
   const rates = await admin.get<Array<{ id: string; name: string }>>('/api/v1/tax-rates/active');

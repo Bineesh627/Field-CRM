@@ -15,6 +15,7 @@ import type { RequestMeta } from '../../kernel/request.js';
 import { AuditService } from '../audit/audit.service.js';
 import { TicketsService } from '../portal/tickets.service.js';
 import { type BotStep, consentWord, jobLines, languageOf, nextStep, requestReceived, say, SESSION_MS } from './bot.js';
+import { ConsentsService } from './consents.service.js';
 import { MessagesService } from './messages.service.js';
 import type { DeliveryReport, InboundMessage, ParsedEvent } from './webhook.js';
 
@@ -35,6 +36,7 @@ export class EventsService {
     private readonly audit: AuditService,
     private readonly messages: MessagesService,
     private readonly tickets: TicketsService,
+    private readonly consents: ConsentsService,
   ) {}
 
   /** Returns how many were new. An event for a number nobody has confirmed here belongs to no one. */
@@ -140,16 +142,18 @@ export class EventsService {
       last_inbound_at: latest(contact.last_inbound_at), last_message_at: latest(contact.last_message_at), last_channel_id: channelId,
       ...(said.profileName ? { profile_name: said.profileName } : {}),
     }).where('id', '=', contact.id).execute();
-    if (throttled) return;
+    const consent = consentWord(said.text);
+    // Of too many messages only the first STOP still counts, without a confirmation.
+    if (throttled && (consent !== 'opt_out' || contact.opted_out_at)) return;
 
     const channel = await tx.selectFrom('whatsapp_channels').select('bot_enabled').where('id', '=', channelId).executeTakeFirstOrThrow();
     const answer = (key: string, body: string) => this.messages.queue(tx, {
       tenantId, channelId, contact, origin: 'bot', body, dedupeKey: `bot:${stored.id}:${key}`,
     });
-    const consent = consentWord(said.text);
-    if (consent === 'opt_out' || (consent === 'opt_in' && contact.opted_out_at)) {
-      await this.consent(tx, tenantId, contact, consent);
-      await answer('0', say(languageOf(said.text, null), consent === 'opt_out' ? 'opted_out' : 'opted_in'));
+    // A START that is older than the STOP arrived late and means nothing any more.
+    if (consent === 'opt_out' || (consent === 'opt_in' && contact.opted_out_at && at >= contact.opted_out_at)) {
+      await this.consents.saidInChat(tx, tenantId, contact, consent, { id: stored.id, at, text: said.text! });
+      if (!throttled) await answer('0', say(languageOf(said.text, null), consent === 'opt_out' ? 'opted_out' : 'opted_in'));
       return;
     }
     const fresh = Date.now() - at.getTime() < FRESH_MS;
@@ -210,20 +214,6 @@ export class EventsService {
 
   private async callPerson(tx: Tx, contact: Contact): Promise<void> {
     await tx.updateTable('whatsapp_contacts').set({ needs_person_at: contact.needs_person_at ?? new Date() }).where('id', '=', contact.id).execute();
-  }
-
-  private async consent(tx: Tx, tenantId: string, contact: Contact, word: 'opt_out' | 'opt_in'): Promise<void> {
-    const out = word === 'opt_out';
-    await tx.updateTable('whatsapp_contacts').set({ opted_out_at: out ? (contact.opted_out_at ?? new Date()) : null }).where('id', '=', contact.id).execute();
-    if (out) {
-      await tx.updateTable('messages')
-        .set({ status: 'failed', failed_at: new Date(), next_attempt_at: null, error_code: 'CONTACT_OPTED_OUT', error: 'They asked not to receive messages.' })
-        .where('contact_id', '=', contact.id).where('status', '=', 'queued').execute();
-    }
-    await this.audit.record(tx, tenantId, {
-      actor: contact.customer_id ? { type: 'customer', customerId: contact.customer_id } : { type: 'system' },
-      action: out ? 'whatsapp_contact.opted_out' : 'whatsapp_contact.opted_in', entity: 'whatsapp_contact', entityId: contact.id,
-    }, SYSTEM);
   }
 
   /** Only number, status and time: nothing that would help somebody who holds the wrong phone. */

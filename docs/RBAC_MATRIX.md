@@ -153,8 +153,8 @@ the right to do the same by hand, so a supervisor can reject a lead score but no
 | Job summary, SLA risk | ai.review.dispatch | job.view |
 | Operational insight | ai.review | report.view.operations |
 
-WhatsApp numbers, templates, failed events, the AI agreement and the approval of the tax settings belong to `settings.manage`. The
-`message.billing` right is not used yet.
+WhatsApp numbers, templates, failed events, the AI agreement and the approval of the tax settings belong to `settings.manage`. Consent to
+WhatsApp messages is seen with `message.view` and recorded with `message.send`. The `message.billing` right is not used yet.
 
 ### Areas added by Revision 4, all proposed
 
@@ -172,7 +172,7 @@ The `schedule` and `staff` rows were approved on 2026-12-22 and moved to the cat
 
 `PortalPrincipal` carries no roles. `PortalGuard` allows a fixed list, and each query filters by the session's `customer_id`: `job.view`, `job_report.view`, `invoice.view`, `quotation.view`, `quotation.decide`, `extra_work.view`, `extra_work.decide`, `contract.view`, `contract.request_renewal`, `ticket.create`, `ticket.view`.
 
-Built in Phase 5: `session.view`, `session.end`, `job.view`, `job_report.view`, `extra_work.view`, `extra_work.decide`, `invoice.view`, `asset.view`, `ticket.view`, `ticket.create` (which covers renewals) and `feedback.create`. Built in Phase 6: `quotation.view`, `quotation.decide` and `contract.view`. A renewal is still a kind of request.
+Built in Phase 5: `session.view`, `session.end`, `job.view`, `job_report.view`, `extra_work.view`, `extra_work.decide`, `invoice.view`, `asset.view`, `ticket.view`, `ticket.create` (which covers renewals) and `feedback.create`. Built in Phase 6: `quotation.view`, `quotation.decide` and `contract.view`. Built for the WhatsApp opt-in: `whatsapp_consent.view` and `whatsapp_consent.decide`. A renewal is still a kind of request.
 
 `ticket.view` is a proposal; Revision 4 states only submission, although §5.2 mentions customer-visible updates.
 

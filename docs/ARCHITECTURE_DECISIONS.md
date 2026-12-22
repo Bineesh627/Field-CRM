@@ -141,6 +141,7 @@ Built with these defaults, **awaiting confirmation**:
 | PO-30 | Claude, plus fixed rules | `claude-opus-5-6` for scores, summaries, drafts and insights, only when a person asks. SLA risks and quiet leads come from fixed rules, without a model. Anthropic keeps requests for 30 days |
 | PO-30 | Agreement per company, details removed | Off until an administrator turns it on. Names, phone numbers, emails and addresses on record are replaced before anything is sent |
 | PO-30 | The bot answers customers | Menu only, no model. Sessions belong to a WhatsApp contact, not to a staff user as the draft schema had it |
+| D3 | WhatsApp opt-in for every conversation the company starts (2026-12-23) | Service and marketing consent are separate, and kept in an append-only history. Replies within 24 hours of the customer's message need none. The database refuses what has no consent. Rules and readings: [PHASE7_COMPLETION_PLAN.md](PHASE7_COMPLETION_PLAN.md), step 2 |
 | G-25 | Events for unknown numbers are acknowledged and not stored | They belong to no company. The log counts them without their content |
 | C-24 | `cf_ai` reads selected columns, `leads` included | Narrower than the architecture's whole tables: no names, contact details, money or secrets |
 

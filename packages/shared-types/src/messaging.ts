@@ -1,6 +1,6 @@
 /** WhatsApp and AI (Phase 7), as the API answers. */
 import type {
-  BotState, ChannelStatus, MessageDirection, MessageKind, MessageOrigin, MessageStatus, RequestableKind, SuggestionKind,
+  BotState, ChannelStatus, ConsentPurpose, ConsentSource, ConsentStatus, MessageDirection, MessageKind, MessageOrigin, MessageStatus, RequestableKind, SuggestionKind,
   SuggestionStatus, SuggestionTarget, WebhookEventStatus,
 } from '@core-field/validation';
 
@@ -71,6 +71,42 @@ export interface Message {
   deliveredAt: string | null;
   readAt: string | null;
   canRetry: boolean;
+}
+
+export type ConsentState = 'missing' | ConsentStatus;
+
+export interface ConsentEntry {
+  id: string;
+  purpose: ConsentPurpose;
+  status: ConsentStatus;
+  source: ConsentSource;
+  /** The number it was given for. Null for people WhatsApp names without one. */
+  phone: string | null;
+  obtainedAt: string;
+  recordedAt: string;
+  /** Null when the person did it themselves. */
+  recordedBy: string | null;
+  wording: string | null;
+  note: string | null;
+}
+
+/** What somebody agrees to now, and the history, newest first. */
+export interface WhatsAppConsents {
+  contactId: string | null;
+  phone: string | null;
+  service: ConsentState;
+  marketing: ConsentState;
+  items: ConsentEntry[];
+  nextCursor: string | null;
+}
+
+export interface PortalWhatsAppConsent {
+  /** Whether the company uses WhatsApp at all. */
+  inUse: boolean;
+  /** The number on the customer's record, when it has a country code. */
+  phone: string | null;
+  service: ConsentState;
+  marketing: ConsentState;
 }
 
 export interface WebhookEvent {

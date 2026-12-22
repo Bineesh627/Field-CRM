@@ -12,10 +12,17 @@ import { contains, pageBounds, toPage } from '../../kernel/paging.js';
 import type { RequestMeta } from '../../kernel/request.js';
 import { AuditService } from '../audit/audit.service.js';
 import { CustomersService } from '../customers/customers.service.js';
+import { dropRefused, refusalOf, refused } from './consent-rules.js';
 import type { ConversationQuery, MessageQuery, SendMessageDto } from './dto.js';
 import { fillTemplate } from './meta.provider.js';
 
 const WINDOW_MS = REPLY_WINDOW_HOURS * 3_600_000;
+
+/** Digits only, or null without a country code: the message could reach a stranger with the same digits. */
+export function internationalPhone(phone: string | null): string | null {
+  const digits = /^\s*(\+|00)/.test(phone ?? '') ? phone!.replace(/\D/g, '').replace(/^0+/, '') : '';
+  return /^[1-9][0-9]{6,14}$/.test(digits) ? digits : null;
+}
 
 export interface Outgoing {
   tenantId: string;
@@ -29,6 +36,9 @@ export interface Outgoing {
   sentBy?: string | null;
   suggestionId?: string | null;
 }
+
+const anotherCustomers = (contactId: string) =>
+  new AppError(409, 'NUMBER_OF_ANOTHER_CUSTOMER', 'This number’s conversation belongs to somebody else. Check it in the messages first.', { contact_id: contactId });
 
 @Injectable()
 export class MessagesService {
@@ -84,7 +94,7 @@ export class MessagesService {
     if (!dto.contactId === !dto.customerId) throw invalid('Name either a conversation or a customer.');
     if (!dto.text === !dto.templateId) throw invalid('Write a text or choose a template.');
     const contact = dto.contactId ? await this.lockContact(tx, dto.contactId) : await this.contactOf(tx, staff, dto.customerId!);
-    if (contact.opted_out_at) throw new AppError(409, 'CONTACT_OPTED_OUT', 'This person asked not to receive messages.');
+    if (contact.opted_out_at) throw refused('CONTACT_OPTED_OUT');
     const channel = await this.channelFor(tx, contact.last_channel_id);
     let body = dto.text?.trim() ?? '';
     let template: Outgoing['template'];
@@ -92,14 +102,12 @@ export class MessagesService {
       const row = await tx.selectFrom('message_templates').selectAll().where('id', '=', dto.templateId)
         .where('business_account_id', '=', channel.business_account_id).executeTakeFirst();
       if (!row) throw notFound();
-      if (!row.usable) throw new AppError(409, 'TEMPLATE_NOT_USABLE', 'WhatsApp has not approved this template, or it cannot be filled in here.');
+      if (!row.usable) throw refused('TEMPLATE_NOT_USABLE');
       const names = row.parameters as string[];
       const values = (dto.parameters ?? []).map((p) => p.trim());
       if (values.length !== names.length) throw invalid(`This template needs ${names.length} values.`, { fields: ['parameters'] });
       body = fillTemplate(row.body, names, values);
       template = { id: row.id, parameters: values };
-    } else if (!contact.last_inbound_at || contact.last_inbound_at.getTime() + WINDOW_MS <= Date.now()) {
-      throw new AppError(409, 'TEMPLATE_NEEDED', `More than ${REPLY_WINDOW_HOURS} hours have passed since they last wrote. Use a template.`);
     }
     const id = await this.queue(tx, {
       tenantId: staff.tenantId, channelId: channel.id, contact, origin: from ? 'ai' : 'staff', body, ...(template ? { template } : {}),
@@ -117,10 +125,7 @@ export class MessagesService {
     if (!failed || failed.direction === 'in') throw notFound();
     if (failed.status !== 'failed' || failed.origin === 'bot') throw new AppError(409, 'NOT_FAILED', 'Only a message that failed can be sent again.');
     const contact = await this.lockContact(tx, failed.contact_id);
-    if (contact.opted_out_at) throw new AppError(409, 'CONTACT_OPTED_OUT', 'This person asked not to receive messages.');
-    if (failed.kind === 'text' && (!contact.last_inbound_at || contact.last_inbound_at.getTime() + WINDOW_MS <= Date.now())) {
-      throw new AppError(409, 'TEMPLATE_NEEDED', `More than ${REPLY_WINDOW_HOURS} hours have passed since they last wrote. Use a template.`);
-    }
+    if (contact.opted_out_at) throw refused('CONTACT_OPTED_OUT');
     const channel = await this.channelFor(tx, failed.channel_id);
     const again = await this.queue(tx, {
       tenantId: staff.tenantId, channelId: channel.id, contact, origin: 'staff', body: failed.body ?? '',
@@ -141,6 +146,8 @@ export class MessagesService {
     }
     await tx.updateTable('whatsapp_contacts').set({ customer_id: customerId, linked_by: customerId ? staff.userId : null }).where('id', '=', id).execute();
     await tx.deleteFrom('bot_sessions').where('contact_id', '=', id).execute();
+    // The database has ended the consent of whoever had this number before.
+    await dropRefused(tx, { contactId: id });
     await this.audit.byStaff(tx, staff, 'whatsapp_contact.linked', 'whatsapp_contact', id, meta, { from: contact.customer_id, to: customerId });
     return this.conversation(tx, id);
   }
@@ -161,9 +168,17 @@ export class MessagesService {
     return this.conversation(tx, id);
   }
 
-  /** Null when the same cause already queued it. */
+  /**
+   * The only way into the queue. Null when the same cause already queued it, or when it is the bot's and
+   * may not be sent; a person is told why.
+   */
   async queue(tx: Tx, message: Outgoing): Promise<string | null> {
     const now = new Date();
+    const why = await refusalOf(tx, {
+      tenantId: message.tenantId, contactId: message.contact.id, templateId: message.template?.id ?? null, dedupeKey: message.dedupeKey,
+    });
+    if (why && message.origin === 'bot') return null;
+    if (why) throw refused(why);
     const row = await tx.insertInto('messages').values({
       tenant_id: message.tenantId, channel_id: message.channelId, contact_id: message.contact.id, customer_id: message.contact.customer_id,
       direction: 'out', origin: message.origin, kind: message.template ? 'template' : 'text', body: message.body,
@@ -189,23 +204,32 @@ export class MessagesService {
     return channel;
   }
 
-  private async contactOf(tx: Tx, staff: Principal, customerId: string) {
+  /** Whoever of this customer's people wrote last, or else the owner of the number on record. */
+  async knownContact(tx: Tx, customerId: string, lock = true) {
     const customer = await this.customers.require(tx, customerId);
-    // Whoever of them wrote last is who the company is talking to.
     const known = await tx.selectFrom('whatsapp_contacts').selectAll().where('customer_id', '=', customerId)
-      .orderBy(sql`last_inbound_at desc nulls last`).orderBy('created_at').limit(1).forUpdate().executeTakeFirst();
+      .orderBy(sql`last_inbound_at desc nulls last`).orderBy('created_at').limit(1).$if(lock, (q) => q.forUpdate()).executeTakeFirst();
+    const phone = internationalPhone(customer.phone);
+    if (known || !phone) return known;
+    const holder = await tx.selectFrom('whatsapp_contacts').select('id').where('phone', '=', phone).executeTakeFirst();
+    if (holder) throw anotherCustomers(holder.id);
+    return undefined;
+  }
+
+  async contactOf(tx: Tx, staff: Principal, customerId: string) {
+    const known = await this.knownContact(tx, customerId);
     if (known) return known;
-    // Without the country code the message could reach a stranger with the same digits.
-    if (!/^\s*(\+|00)/.test(customer.phone ?? '')) {
+    const { phone: written } = await this.customers.require(tx, customerId);
+    const phone = internationalPhone(written);
+    if (!phone && /^\s*(\+|00)/.test(written ?? '')) throw invalid('This phone number is not complete.');
+    if (!phone) {
       throw new AppError(409, 'PHONE_NOT_INTERNATIONAL', 'Write this customer’s phone number with its country code, such as +971 50 123 4567.');
     }
-    const phone = customer.phone!.replace(/\D/g, '').replace(/^0+/, '');
-    if (!/^[1-9][0-9]{6,14}$/.test(phone)) throw invalid('This phone number is not complete.');
     await tx.insertInto('whatsapp_contacts').values({ tenant_id: staff.tenantId, phone, customer_id: customerId, linked_by: staff.userId })
       .onConflict((oc) => oc.columns(['tenant_id', 'phone']).where('phone', 'is not', null).doNothing()).execute();
     const contact = await tx.selectFrom('whatsapp_contacts').selectAll().where('phone', '=', phone).forUpdate().executeTakeFirstOrThrow();
     if (contact.customer_id !== customerId) {
-      throw new AppError(409, 'NUMBER_OF_ANOTHER_CUSTOMER', 'This number’s conversation belongs to somebody else. Check it in the messages first.', { contact_id: contact.id });
+      throw anotherCustomers(contact.id);
     }
     return contact;
   }

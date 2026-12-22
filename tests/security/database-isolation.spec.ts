@@ -173,6 +173,8 @@ async function fillMessagingTables(tenant: TestTenant): Promise<void> {
   await api.query(`INSERT INTO webhook_events (tenant_id,provider,event_key,channel_id,kind,payload) VALUES ($1,'meta','k',$2,'message','{}')`, [t, channel]);
   await api.query(
     `INSERT INTO messages (tenant_id,channel_id,contact_id,direction,origin,kind,body,provider_id) VALUES ($1,$2,$3,'in','customer','text','b','p')`, [t, channel, contact]);
+  await api.query(
+    `INSERT INTO whatsapp_consents (tenant_id,contact_id,purpose,status,source,obtained_at,recorded_by,wording) VALUES ($1,$2,'service','granted','paper',now(),$3,'w')`, [t, contact, me]);
   await api.query(`INSERT INTO bot_sessions (tenant_id,contact_id,state,language,expires_at) VALUES ($1,$2,'menu','en',now() + interval '1 hour')`, [t, contact]);
   await api.query(`INSERT INTO ai_settings (tenant_id,changed_by) VALUES ($1,$2)`, [t, me]);
   await api.query(`INSERT INTO ai_runs (tenant_id,kind,target_entity,target_id,requested_by) VALUES ($1,'operational_insight','tenant',$1,$2)`, [t, me]);
@@ -479,6 +481,8 @@ describe('row-level security under the API login', () => {
         'DELETE FROM portal_links',
         'DELETE FROM messages',
         `UPDATE messages SET body = 'other'`,
+        'DELETE FROM whatsapp_consents',
+        `UPDATE whatsapp_consents SET status = 'granted'`,
         'DELETE FROM ai_suggestions',
         'DELETE FROM tax_approvals',
         `UPDATE tax_approvals SET country = 'IN'`,

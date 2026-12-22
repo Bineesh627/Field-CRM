@@ -282,6 +282,9 @@ describe('sending', () => {
     expect(code(await send({ customerId: customer.id, text: 'Hello' }))).toEqual([409, 'TEMPLATE_NEEDED']);
     expect((await send({ customerId: customer.id, templateId: template.id, parameters: ['Palm Hotel'] })).status).toBe(400);
     expect(code(await send({ customerId: customer.id, templateId: list[0]!.id }))).toEqual([409, 'TEMPLATE_NOT_USABLE']);
+    await admin.ok(admin.keyed('post', '/api/v1/whatsapp/consents', {
+      customerId: customer.id, purpose: 'service', status: 'granted', source: 'paper', obtainedAt: new Date().toISOString(), wording: 'Yes',
+    }), 201);
     await admin.ok(send({ customerId: customer.id, templateId: template.id, parameters: ['Palm Hotel', 'Monday'] }), 201);
     await t.deliverMessages();
     expect(sentTo(number)[0]).toMatchObject({

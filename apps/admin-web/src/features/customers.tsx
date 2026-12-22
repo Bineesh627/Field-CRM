@@ -11,6 +11,7 @@ import {
 } from '../ui/index.js';
 import { useDebounced, useListState } from '../ui/list-state.js';
 import { SuggestionsCard } from './ai.js';
+import { ConsentCard } from './consent.js';
 import { MessageHistoryCard } from './messages.js';
 import { PortalAccessCard } from './portal.js';
 import { MoneyCard } from './quotations.js';
@@ -247,6 +248,7 @@ function CustomerView({ customer }: { customer: Detail }) {
         <SuggestionsCard targetId={customer.id} kinds={['message_draft', 'service_recommendation']} open={!customer.archived} />
       </div>
       <div>
+        {can('message.view') && <ConsentCard who={{ customerId: customer.id }} />}
         {can('portal.manage') && <PortalAccessCard customerId={customer.id} email={customer.email} archived={customer.archived} />}
         <Card title={t('customer.locations')} actions={editable && <Button variant="secondary" onClick={() => setEditing({ kind: 'location' })}>{t('customer.addLocation')}</Button>}>
           {!customer.locations.length && <Empty />}

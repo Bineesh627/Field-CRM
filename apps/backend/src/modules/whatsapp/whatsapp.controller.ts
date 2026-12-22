@@ -8,7 +8,10 @@ import { PageQuery, VersionDto } from '../../kernel/dto.js';
 import { Idempotency } from '../../kernel/idempotency.js';
 import type { AppRequest, RequestMeta } from '../../kernel/request.js';
 import { ChannelsService } from './channels.service.js';
-import { ConversationQuery, CreateChannelDto, LinkContactDto, MessageQuery, SendMessageDto, UpdateChannelDto } from './dto.js';
+import { ConsentsService } from './consents.service.js';
+import {
+  ConsentQuery, ConversationQuery, CreateChannelDto, LinkContactDto, MessageQuery, RecordConsentDto, SendMessageDto, UpdateChannelDto,
+} from './dto.js';
 import { EventsService } from './events.service.js';
 import { MessagesService } from './messages.service.js';
 
@@ -23,6 +26,7 @@ export class WhatsAppController {
     private readonly idempotency: Idempotency,
     private readonly channels: ChannelsService,
     private readonly events: EventsService,
+    private readonly consents: ConsentsService,
   ) {}
 
   @Get('channels')
@@ -68,6 +72,23 @@ export class WhatsAppController {
   @Requires('message.view')
   templates(@CurrentStaff() staff: Principal) {
     return this.db.withTenant(staff.tenantId, (tx) => this.channels.templates(tx));
+  }
+
+  /** Of one conversation or customer: what they agree to now, and how that came about. */
+  @Get('consents')
+  @Requires('message.view')
+  consentsOf(@CurrentStaff() staff: Principal, @Query() query: ConsentQuery) {
+    return this.db.withTenant(staff.tenantId, (tx) => this.consents.view(tx, staff, query));
+  }
+
+  @Post('consents')
+  @Requires('message.send')
+  @ApiHeader(KEY)
+  recordConsent(
+    @Body() body: RecordConsentDto, @Req() request: AppRequest, @Res({ passthrough: true }) response: Response,
+    @CurrentStaff() staff: Principal, @Meta() meta: RequestMeta,
+  ) {
+    return this.idempotency.respond(request, response, 201, (tx) => this.consents.record(tx, staff, body, meta));
   }
 
   /** What could not be processed and was put aside. */

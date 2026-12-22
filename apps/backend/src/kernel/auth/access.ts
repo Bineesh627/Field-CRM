@@ -9,7 +9,8 @@ export const ACCESS_KEY = 'corefield:access';
 export type PortalActionName =
   | 'session.view' | 'session.end' | 'job.view' | 'job_report.view' | 'invoice.view'
   | 'extra_work.view' | 'extra_work.decide' | 'asset.view' | 'ticket.view' | 'ticket.create'
-  | 'feedback.create' | 'quotation.view' | 'quotation.decide' | 'contract.view';
+  | 'feedback.create' | 'quotation.view' | 'quotation.decide' | 'contract.view'
+  | 'whatsapp_consent.view' | 'whatsapp_consent.decide';
 
 export type Access =
   | { kind: 'public' }

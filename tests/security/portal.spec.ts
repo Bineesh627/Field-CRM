@@ -192,6 +192,18 @@ const ATTACKS: Record<string, (me: Person, victim: Person) => Promise<void>> = {
     await onlyMine(me, victim, '/requests', me.requestId);
     await refusedIds(() => as(me).get(`/requests?customerId=${victim.customerId}`), 'requests by customer');
   },
+  'get /portal/v1/whatsapp-consent': async (me, victim) => {
+    const response = await as(me).get(`/whatsapp-consent?customerId=${victim.customerId}`);
+    expect(response.status).toBe(200);
+    expect(Object.keys(response.body).sort()).toEqual(['inUse', 'marketing', 'phone', 'service']);
+    for (const secret of secretsOf(victim)) expect(JSON.stringify(response.body)).not.toContain(secret);
+  },
+  'post /portal/v1/whatsapp-consent': async (me, victim) => {
+    const body = { purpose: 'service', agreed: false, language: 'en' };
+    for (const more of [foreignIds(victim), { phone: '971500000000' }, { contactId: randomUUID() }]) {
+      await refusedIds(() => as(me).write('/whatsapp-consent', { ...body, ...more }), 'consent for them');
+    }
+  },
   'post /portal/v1/requests': async (me, victim) => {
     const body = { category: 'service', subject: 'Attempt', description: 'Attempt' };
     for (const about of [{ jobId: victim.doneJob }, { assetId: victim.assetId }]) {

@@ -8378,6 +8378,98 @@
         ]
       }
     },
+    "/api/v1/whatsapp/consents": {
+      "get": {
+        "operationId": "WhatsAppController_consentsOf",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "contactId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "customerId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "whatsapp"
+        ]
+      },
+      "post": {
+        "operationId": "WhatsAppController_recordConsent",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordConsentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "whatsapp"
+        ]
+      }
+    },
     "/api/v1/whatsapp/events": {
       "get": {
         "operationId": "WhatsAppController_dead",
@@ -8726,6 +8818,61 @@
         ],
         "tags": [
           "messages"
+        ]
+      }
+    },
+    "/portal/v1/whatsapp-consent": {
+      "get": {
+        "operationId": "PortalConsentController_mine",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "portal"
+        ]
+      },
+      "post": {
+        "operationId": "PortalConsentController_choose",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChooseConsentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "portal"
         ]
       }
     },
@@ -12207,6 +12354,61 @@
           "version"
         ]
       },
+      "RecordConsentDto": {
+        "type": "object",
+        "properties": {
+          "contactId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "service",
+              "marketing"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "granted",
+              "withdrawn"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "paper",
+              "web_form",
+              "phone",
+              "in_person",
+              "email"
+            ]
+          },
+          "obtainedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "wording": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "purpose",
+          "status",
+          "source",
+          "obtainedAt"
+        ]
+      },
       "LinkContactDto": {
         "type": "object",
         "properties": {
@@ -12246,6 +12448,33 @@
             }
           }
         }
+      },
+      "ChooseConsentDto": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "service",
+              "marketing"
+            ]
+          },
+          "agreed": {
+            "type": "boolean"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "ar"
+            ]
+          }
+        },
+        "required": [
+          "purpose",
+          "agreed",
+          "language"
+        ]
       },
       "AiSettingsDto": {
         "type": "object",

@@ -135,6 +135,12 @@ The architecture defines 52 tables. "Phase" is when the table is first needed.
 > deleted, and the trigger `tax_lock` on `invoices`. The functions `tax_configuration` and `tax_invoicing_state` are the
 > one place where it is decided whether the approval still fits. After applying 016 every company is locked.
 
+> **WhatsApp opt-in (2026-12-23):** `017_whatsapp_consent.sql` adds `whatsapp_consents`, which cannot be changed or deleted;
+> the newest row for a contact and purpose counts. `whatsapp_refusal` is the one place where it is decided whether a message
+> may go out, and triggers on `messages` ask it when a message is queued and when it is sent. `whatsapp_contacts.opted_out_at`
+> follows the history. Linking a number to another customer, or changing it, ends the consent. Contacts that had sent STOP
+> are carried over as withdrawn, and nobody as having agreed.
+
 | Table | Purpose | Phase | Must change before migration |
 | --- | --- | --- | --- |
 | `whatsapp_channels`, `webhook_events` | Channel mapping, raw events | 7 | Unknown channels and credentials undefined (G-25) |

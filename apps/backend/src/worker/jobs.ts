@@ -28,6 +28,7 @@ import { TicketsService } from '../modules/portal/tickets.service.js';
 import { SlaService } from '../modules/sla/sla.service.js';
 import { sendDue } from '../modules/whatsapp/delivery.service.js';
 import { EventsService, requeueEvents } from '../modules/whatsapp/events.service.js';
+import { ConsentsService } from '../modules/whatsapp/consents.service.js';
 import { MessagesService } from '../modules/whatsapp/messages.service.js';
 import type { WhatsAppProvider } from '../modules/whatsapp/provider.js';
 
@@ -122,7 +123,9 @@ export async function sweep(deps: Pick<WorkerDeps, 'db'>, now = new Date()): Pro
 
 function whatsappEvents(deps: Pick<WorkerDeps, 'db' | 'redis'>): EventsService {
   const audit = new AuditService();
-  return new EventsService(deps.db, audit, new MessagesService(audit, new CustomersService(audit)), new TicketsService(deps.redis, audit));
+  const customers = new CustomersService(audit);
+  const messages = new MessagesService(audit, customers);
+  return new EventsService(deps.db, audit, messages, new TicketsService(deps.redis, audit), new ConsentsService(audit, customers, messages));
 }
 
 /** Sends the WhatsApp messages that are due, one company after another. */

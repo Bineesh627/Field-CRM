@@ -49,7 +49,7 @@ the real AI model has not been asked**, as that needs your Meta app and API key.
 | 4. Field worker app | In progress: built and tested locally; real phones, Arabic review and acceptance open |
 | 5. Customer portal | Complete (approved by the product owner); Arabic review and real-device checks still open |
 | 6. Commercial operations | Conditionally accepted (by the product owner, 2026-12-23); tax invoices are locked until an accountant approves the tax configuration; payment gateway and Arabic review open |
-| 7. WhatsApp and AI | In progress: built, passed CI, **not yet accepted**; opt-in, deletion and retention, Arabic review, trials with Meta and Anthropic, AI limits open |
+| 7. WhatsApp and AI | In progress: built, passed CI, **not yet accepted**; opt-in built and not yet on CI; deletion and retention, Arabic review, trials with Meta and Anthropic, AI limits open |
 
 A phase is marked complete only after its exit criteria pass and you approve it.
 
@@ -411,7 +411,22 @@ Condition 2 of the acceptance, built as step 1 of [PHASE7_COMPLETION_PLAN.md](PH
 | Browser journeys | 20 of 20 pass |
 | Books | Payments, credit notes, refunds and voiding work while the lock is closed, and the finance report agrees |
 | Existing controls | Unchanged. Two billing tests now record an approval first; every check in them is kept |
-| CI | Run 51188388114 on `342e84e` **failed**: `scan` and `images` passed, `verify` stopped at one WhatsApp test, so the browser tests did not run. The test took the last message sent to anyone for its own; the lock is not involved. Corrected in the test, not yet run on CI |
+| CI | Run 51188388114 on `342e84e` **failed**: `scan` and `images` passed, `verify` stopped at one WhatsApp test, so the browser tests did not run. The test took the last message sent to anyone for its own; the lock is not involved. Corrected in the test. Run 51190309811 on `ddefeb9` **passed**: `verify` with the browser tests, `images` and `scan` |
+
+### WhatsApp opt-in (2026-12-23)
+
+Requirement 1 for accepting Phase 7, built as step 2 of [PHASE7_COMPLETION_PLAN.md](PHASE7_COMPLETION_PLAN.md) after decision
+D3. Migration `017_whatsapp_consent.sql`; the rules, how they are read and what is not covered are in the plan.
+
+| Check | Result |
+| --- | --- |
+| Tests written first | All 20 failed on the code before. Two more were added while building |
+| `tests/integration/whatsapp-consent.spec.ts` | 22 of 22 pass, also three times side by side |
+| Unit and app tests | 150 of 150 pass |
+| Integration, security and sync tests | 457 of 457 pass |
+| Browser journeys | 21 of 21 pass, with a new one for consent in both apps |
+| Existing controls | Tax approval, billing and migrations 001 to 016 unchanged. One WhatsApp test now records consent before it sends a template |
+| CI | Not yet run |
 
 ## What Phase 7 contains
 
@@ -566,7 +581,7 @@ Each has a working behaviour today. Changing one is a change request.
 4. Confirm ADR-022 to ADR-024 as built in Phase 4.
    For Phase 6 (conditionally accepted): its "To confirm" list, the tax rules, rates and invoice fields for the UAE and
    India, and the choice of a payment gateway.
-   For Phase 7 (not yet accepted): decisions D3 to D9 in [PHASE7_COMPLETION_PLAN.md](PHASE7_COMPLETION_PLAN.md),
+   For Phase 7 (not yet accepted): decisions D4 to D9 in [PHASE7_COMPLETION_PLAN.md](PHASE7_COMPLETION_PLAN.md),
    its "To confirm" list, a Meta app, an Anthropic API key and a native speaker for the Arabic.
 5. Housekeeping: the architecture filename (R-02) and the default branch (R-03; the checkout is on `master`).
 
@@ -606,3 +621,4 @@ Each has a working behaviour today. Changing one is a change request.
 | 2026-12-23 | Phase 7 CI | `phase-3` pushed at `1f26e3d`; `verify`, `scan` and `images` passed. Awaits acceptance |
 | 2026-12-23 | Decision on Phases 6 and 7 | Phase 6 conditionally accepted with four conditions. Phase 7 not yet accepted; six requirements recorded and planned. No code changed |
 | 2026-12-23 | Lock on invoices with tax | Plan approved; step 1 built with migration 016, an approval card in the tax settings and notices on drafts and quotations; verified as above |
+| 2026-12-23 | WhatsApp opt-in | D3 approved; step 2 built with migration 017, consent cards for staff and in the portal, and the rules enforced by the database for every outgoing message; verified as above. Not yet on CI |

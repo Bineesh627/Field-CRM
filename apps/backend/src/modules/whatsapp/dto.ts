@@ -1,7 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { MAX_MESSAGE_LENGTH, PROVIDER_ID_PATTERN } from '@core-field/validation';
+import {
+  CONSENT_CHOICES, CONSENT_PURPOSES, type ConsentPurpose, MAX_MESSAGE_LENGTH, OFFICE_CONSENT_SOURCES, type OfficeConsentSource, PROVIDER_ID_PATTERN,
+} from '@core-field/validation';
 import { ArrayMaxSize, IsArray, IsString, Matches, MaxLength } from 'class-validator';
-import { field, type Field, Flag, PageQuery, QueryFlag, Text, Uuid, Version, Whole } from '../../kernel/dto.js';
+import { Choice, field, type Field, Flag, Instant, PageQuery, QueryFlag, Text, Uuid, Version, Whole } from '../../kernel/dto.js';
 
 const ProviderId = () => field({}, { type: String, example: '104512345678901' }, IsString(), Matches(PROVIDER_ID_PATTERN));
 const Token = (options: Field = {}) =>
@@ -44,4 +46,29 @@ export class SendMessageDto {
 
 export class LinkContactDto {
   @Uuid({ nullable: true }) customerId!: string | null;
+}
+
+export class ConsentQuery extends PageQuery {
+  @Uuid({ optional: true }) contactId?: string;
+  @Uuid({ optional: true }) customerId?: string;
+}
+
+export class RecordConsentDto {
+  @Uuid({ optional: true }) contactId?: string;
+  @Uuid({ optional: true }) customerId?: string;
+  @Choice(CONSENT_PURPOSES) purpose!: ConsentPurpose;
+  @Choice(CONSENT_CHOICES) status!: 'granted' | 'withdrawn';
+  @Choice(OFFICE_CONSENT_SOURCES) source!: OfficeConsentSource;
+  /** When the person said it, not when it is entered. */
+  @Instant() obtainedAt!: string;
+  /** What they agreed to. Needed when they agree. */
+  @Text(1000, { optional: true }) wording?: string;
+  @Text(1000, { optional: true }) note?: string;
+}
+
+export class ChooseConsentDto {
+  @Choice(CONSENT_PURPOSES) purpose!: ConsentPurpose;
+  @Flag() agreed!: boolean;
+  /** The language the words were shown in. */
+  @Choice(['en', 'ar']) language!: 'en' | 'ar';
 }

@@ -1,6 +1,6 @@
 import type { StaffRole } from '@core-field/shared-types';
 import type {
-  AttachmentKind, BotState, ChannelStatus, ExportKind, ExportStatus, InvoiceDocument, InvoiceState, MessageDirection, MessageKind,
+  AttachmentKind, BotState, ChannelStatus, ConsentPurpose, ConsentSource, ConsentStatus, ExportKind, ExportStatus, InvoiceDocument, InvoiceState, MessageDirection, MessageKind,
   MessageOrigin, MessageStatus, MovementReason, PaymentMethod, Priority, PurchaseOrderStatus, QuotationStatus, RequestableKind,
   ReservationStatus, ReviewReason, ReviewStatus, SlaStatus, SlaTarget, StockLocationKind, SuggestionKind, SuggestionStatus,
   SuggestionTarget, TicketStatus, WebhookEventStatus,
@@ -972,6 +972,24 @@ export interface Schema {
     last_inbound_at: Timestamp | null;
     last_message_at: Timestamp | null;
     created_at: CreatedAt;
+  };
+  whatsapp_consents: {
+    id: Generated<string>;
+    seq: Computed<string>;
+    tenant_id: string;
+    contact_id: string;
+    customer_id: Computed<string | null>;
+    phone: Computed<string | null>;
+    provider_user_id: Computed<string | null>;
+    purpose: ConsentPurpose;
+    status: ConsentStatus;
+    source: ConsentSource;
+    obtained_at: Timestamp;
+    recorded_at: CreatedAt;
+    recorded_by: string | null;
+    message_id: string | null;
+    wording: string | null;
+    note: string | null;
   };
   message_templates: {
     id: Generated<string>;

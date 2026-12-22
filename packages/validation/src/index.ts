@@ -176,6 +176,8 @@ export const AUDIT_ACTIONS = [
   'whatsapp_contact.linked',
   'whatsapp_contact.opted_out',
   'whatsapp_contact.opted_in',
+  'whatsapp_consent.granted',
+  'whatsapp_consent.withdrawn',
   'webhook_event.retried',
   'message.queued',
   'ai_settings.updated',
@@ -355,6 +357,25 @@ export const REPLY_WINDOW_HOURS = 24;
 /** What one sender may send in a minute before their messages are only stored. */
 export const MAX_INBOUND_PER_MINUTE = 10;
 export const MAX_SEND_ATTEMPTS = 5;
+
+/** Consent to WhatsApp messages (decision D3). */
+export const CONSENT_PURPOSES = ['service', 'marketing'] as const;
+export type ConsentPurpose = (typeof CONSENT_PURPOSES)[number];
+export const CONSENT_CHOICES = ['granted', 'withdrawn'] as const;
+export type ConsentStatus = (typeof CONSENT_CHOICES)[number] | 'invalid';
+/** How the office can have heard it. The other sources write their own entries. */
+export const OFFICE_CONSENT_SOURCES = ['paper', 'web_form', 'phone', 'in_person', 'email'] as const;
+export type OfficeConsentSource = (typeof OFFICE_CONSENT_SOURCES)[number];
+export type ConsentSource = OfficeConsentSource | 'whatsapp' | 'portal' | 'system';
+/** Meta's categories that need consent to service messages only. Any other counts as marketing. */
+export const isServiceTemplate = (category: string) => ['UTILITY', 'AUTHENTICATION'].includes(category.toUpperCase());
+/** What a person agrees to: who writes, about what, and how to stop it. The portal shows exactly what is stored. */
+export function consentWording(purpose: ConsentPurpose, language: 'en' | 'ar', company: string): string {
+  if (language === 'ar') {
+    return `أوافق على أن ترسل لي ${company} رسائل عبر واتساب ${purpose === 'service' ? 'بشأن طلباتي وأوامر العمل والمواعيد وعروض الأسعار والفواتير' : 'تتضمن عروضًا وأخبارًا'}. يمكنني إيقافها في أي وقت بإرسال "إيقاف".`;
+  }
+  return `I agree that ${company} may send me WhatsApp messages ${purpose === 'service' ? 'about my requests, jobs, appointments, quotations and invoices' : 'with offers and news'}. I can stop them at any time by sending STOP.`;
+}
 
 /** AI (Phase 7). None of these can approve, issue, pay, move stock or change a job's status. */
 export const SUGGESTION_KINDS = [

@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Date | 2026-12-23 |
-| Status | **Approved** by the product owner on 2026-12-23, with the recommendations for D1 and D2. D3 to D9 are still open. **Step 1 is built** and waits for your review; steps 2 to 7 have not started |
+| Status | **Approved** by the product owner on 2026-12-23, with the recommendations for D1 and D2. **D3 was approved on 2026-12-23**, with the rules under step 2. D4 to D9 are still open. **Step 1 is built**, pushed and passed CI. **Step 2 is built** and tested locally, not yet on CI. Steps 3 to 7 have not started |
 | Purpose | Meet the six requirements for accepting Phase 7, and enforce the tax condition of Phase 6 |
 | Basis | The decision in [PHASE6_7_ACCEPTANCE.md](PHASE6_7_ACCEPTANCE.md), section 8 |
 
@@ -28,7 +28,7 @@ Anthropic, and AI limits and failure handling.
 | --- | --- | --- | --- |
 | D1 | What does "tax invoicing disabled" stop | Issuing any invoice whose lines carry a tax rate. Drafts and invoices without tax stay possible | Step 1 |
 | D2 | Who unlocks it | An administrator of the company, who records the accountant's name, the date and the country. Changing a rate, its parts or the rounding locks it again | Step 1 |
-| D3 | Which messages need an opt-in | Every message the company starts. Answers within 24 hours of the customer's own message do not | Step 2 |
+| D3 | Which messages need an opt-in. **Approved 2026-12-23** | Every message the company starts. Answers within 24 hours of the customer's own message do not | Step 2 |
 | D4 | Erase customers or anonymise them | Anonymise: names, contact details, texts, photos and signatures go; amounts, dates and numbers stay, so the books still add up | Step 3 |
 | D5 | What about the buyer's name on issued invoices | Keep it for as long as the law requires invoices to be kept. **Ask a lawyer** for the period in each country | Step 3 |
 | D6 | How long message texts are kept | 12 months by default, set by each company between 1 and 60 | Step 3 |
@@ -79,6 +79,57 @@ contacted, and by which company.
 | Existing contacts | None is assumed to have agreed. Those who sent STOP are recorded as withdrawn |
 | Done when | A template without an opt-in is refused everywhere: sending, sending again and accepting an AI draft, also at the same moment as a STOP. History cannot be edited or removed, not even by the application's login |
 
+#### Decision D3 (product owner, 2026-12-23)
+
+Every conversation that the company starts needs an explicit WhatsApp opt-in. The exception: a contextual reply to a
+customer's incoming message, within WhatsApp's 24-hour customer service window, needs no separate opt-in. The owner's rules:
+
+1. Consent to marketing is separate from consent to service messages.
+2. Consent records its timestamp, source, phone number, purpose and status.
+3. The history of consent can be audited.
+4. An opt-out is recorded at once and enforced across campaigns, automations and messages written by hand.
+5. A customer's incoming message never grants marketing consent by itself.
+6. Outside the 24-hour window, only approved WhatsApp templates are used, and the consent they need is verified.
+7. Nothing is sent when consent is missing, withdrawn or invalid.
+
+How the rules are read, where they leave room. In doubt the stricter reading was taken:
+
+| Question | Reading |
+| --- | --- |
+| Which consent does a message need? | The template's category at Meta decides. `UTILITY` and `AUTHENTICATION` need service consent. `MARKETING`, and any category this app does not know, needs marketing consent |
+| Marketing within the 24 hours? | A marketing template is not a contextual reply. It needs marketing consent at any time |
+| What does STOP do? | It withdraws both consents and stops everything, replies included, as before. Only the one confirmation still goes out |
+| What does START do? | Only after a STOP, and it gives back the consent to service messages, never to marketing. The confirmation of STOP says what START means |
+| Withdrawing one purpose? | Marketing alone can be withdrawn. Withdrawing service messages is an opt-out from everything |
+| When is consent invalid? | When the number is linked to another customer, or its phone number changes. The person who agreed may not be the one who reads. A withdrawal never becomes invalid |
+| Older paper after a STOP? | Refused. Consent has to be newer than the last withdrawal |
+| When is it checked? | When a message is queued, sent again, or an AI draft is accepted, and again immediately before it leaves. The database refuses it as well, whichever part of the program asks |
+| Existing contacts? | None is assumed to have agreed. Those who sent STOP are recorded as withdrawn |
+
+Core Field has no campaigns and no automatic WhatsApp messages today. Because the database enforces the rules for every outgoing
+message, they will hold for those too if they are ever built.
+
+**Result (2026-12-23).** Built as described, in migration `017_whatsapp_consent.sql`, and tested. Good to know:
+
+- **After 017 no template can be sent to anybody** until their consent is recorded. Templates that wait in the queue at
+  that moment fail with the reason, and can be sent again once there is consent.
+- Consent belongs to one number of one person. The record keeps the number, the customer, the words agreed to, when it was
+  given, when and by whom it was entered, and for STOP and START the message itself.
+- In the portal customers see and change their own choice. For that the portal now reaches the WhatsApp contacts of its own
+  customer in the database, which were closed to it before. Messages and the company's numbers stay closed.
+- A STOP now also counts when somebody sends more than ten messages a minute. Before, it was ignored.
+- A reply that waits in the queue for more than 24 hours is no longer sent. Before, it was.
+
+What it does not do:
+
+- **It relies on what staff enter.** Core Field cannot check that somebody really agreed on paper or by phone.
+- **Free text within the 24 hours is not checked for advertising.** Only templates have a category. Staff have to know that
+  offers need marketing consent there too.
+- WhatsApp's own setting to stop marketing from a business is not read. Meta refuses such messages itself, and they show as
+  failed. To be looked at in step 5.
+- Whether the wording is enough under the law of the UAE or India was not checked. It needs your lawyer, and a native
+  speaker for the Arabic.
+
 ### Step 3. Deletion and retention (requirement 2) — L
 
 The largest and riskiest step, because the same tables hold the books. Rows are kept and only personal text is blanked.
@@ -103,7 +154,7 @@ A test will list every text column in the database, so that a new one cannot be 
 
 | | |
 | --- | --- |
-| Today | 1,909 texts listed, none reviewed. The bot's replies and all emails are missing from the list. Four of the six emails exist in English only: sign-up, invitation, password reset and SLA warning. Those go to staff, not to customers |
+| Today | 1,967 texts listed, none reviewed. The bot's replies, all emails and the words of the WhatsApp consent (`consentWording` in `packages/validation`) are missing from the list. Four of the six emails exist in English only: sign-up, invitation, password reset and SLA warning. Those go to staff, not to customers |
 | Build | Add bot replies and emails to [ARABIC_REVIEW.csv](ARABIC_REVIEW.csv), sorted by who reads them, with a short list of fixed terms. A script that applies the corrections. A test that fails if a text is missing from the list |
 | You | Name a native speaker who knows field service work |
 | Order | 1. Bot, customer emails, portal. 2. Invoices, tax and refunds. 3. The AI agreement and the opt-in wording. 4. The rest |

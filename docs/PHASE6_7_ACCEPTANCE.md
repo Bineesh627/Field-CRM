@@ -206,7 +206,7 @@ notes and refunds, subject to these conditions.
 | # | Condition | State on 2026-12-23 |
 | --- | --- | --- |
 | 1 | Do not claim UAE or Indian tax compliance | Kept. No document or screen claims it, and the tax settings say that rates are not checked |
-| 2 | Production tax invoicing remains disabled until the relevant accountant-approved tax configuration is completed | **Enforced by the product** since step 1 of the plan, on `phase-3` and not yet run on CI. When the decision was made it was not. No approval has been recorded: the accountant's work is still to be done |
+| 2 | Production tax invoicing remains disabled until the relevant accountant-approved tax configuration is completed | **Enforced by the product** since step 1 of the plan, on `phase-3`; CI passed in run 51190309811. When the decision was made it was not. No approval has been recorded: the accountant's work is still to be done |
 | 3 | Preserve all existing financial integrity and reconciliation controls | In place and tested. The plan makes the same checks a condition for every later step |
 | 4 | Record the remaining product limitations in this report | Done, in section 2 |
 
@@ -214,7 +214,7 @@ notes and refunds, subject to these conditions.
 
 | # | Requirement | State on 2026-12-23 |
 | --- | --- | --- |
-| 1 | WhatsApp opt-in recording, with source and timestamp | Not built. Only opting out is recorded |
+| 1 | WhatsApp opt-in recording, with source and timestamp | **Built** as step 2 of the plan and tested locally, not yet run on CI. Consent to service messages and to marketing is separate, with source, time, number and history, and the database refuses what has none. Not yet tried with real messages; the wording awaits a lawyer and the Arabic review |
 | 2 | Deletion of personal data, and message retention | Not built. Messages are kept without limit |
 | 3 | Arabic review, including bot replies and customer emails | Not started. Those two are not in the review list |
 | 4 | Real Meta integration: registration, webhook subscription, templates, delivery | Not tried. Registration is missing |

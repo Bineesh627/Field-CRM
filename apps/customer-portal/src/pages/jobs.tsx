@@ -8,6 +8,7 @@ import { usePortal } from '../context.js';
 import { Badge, Button, Card, ErrorNote, Loaded, PageTitle } from '../ui.js';
 import { ExtraWorkList } from './extra-work.js';
 import { QuotationItems } from './quotations.js';
+import { WhatsAppConsentCard } from './whatsapp-consent.js';
 
 function Status({ job }: { job: PortalJob }) {
   const { t } = usePortal();
@@ -67,6 +68,7 @@ export function Overview() {
           {(page) => (page.items.length ? <JobRows jobs={page.items} /> : <p className="hint">{t('overview.noneActive')}</p>)}
         </Loaded>
       </Card>
+      <WhatsAppConsentCard />
     </>
   );
 }

@@ -5,7 +5,7 @@ import type {
   JobFeedback, JobSla, JobType, Lead, LeadTimelineEntry, OperationsReport, Page, PortalLink, PurchaseOrder, PurchaseOrderDetail, Quotation,
   QuotationDetail, Reading, RoleLabel, SalesReport, ServiceRequest, SlaPolicy, StockLevel, StockLocation, StockMovement, StockReport,
   StockReservation, StockUseHold, Survey, SyncReview, SyncReviewDetail, TaxApproval, TaxRate, TechnicianMetrics, TenantSettings, UserSummary, Workflow,
-  AiRun, AiSettings, Conversation, Message, MessageTemplate, Suggestion, WebhookEvent, WhatsAppSetup,
+  AiRun, AiSettings, Conversation, Message, MessageTemplate, Suggestion, WebhookEvent, WhatsAppConsents, WhatsAppSetup,
 } from '@core-field/shared-types';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { api, apiBlob } from './client.js';
@@ -105,6 +105,9 @@ export const useSlaCalendar = () => useGet<BusinessCalendar>('sla', `${V1}/sla/c
 export const useConversations = (params: Params) => useLive<Page<Conversation>>('messages', withParams(`${V1}/conversations`, params));
 export const useConversation = (id: string) => useLive<Conversation>('messages', `${V1}/conversations/${id}`);
 export const useMessages = (params: Params) => useLive<Page<Message>>('messages', withParams(`${V1}/messages`, { limit: 100, ...params }));
+export type Recipient = { contactId: string } | { customerId: string };
+/** Under "messages": a STOP arrives like any other message. */
+export const useConsents = (who: Recipient, limit = 1) => useLive<WhatsAppConsents>('messages', withParams(`${V1}/whatsapp/consents`, { ...who, limit }));
 export const useTemplates = () => useGet<MessageTemplate[]>('whatsapp', `${V1}/whatsapp/templates`);
 export const useWhatsApp = () => useGet<WhatsAppSetup>('whatsapp', `${V1}/whatsapp/channels`);
 export const useDeadEvents = () => useGet<Page<WebhookEvent>>('whatsapp', `${V1}/whatsapp/events`);
@@ -266,6 +269,7 @@ export const commands = {
   requestExport: (body: unknown) => post('exports', body),
 
   sendMessage: (body: unknown) => post('messages', body),
+  recordConsent: (body: unknown) => post('whatsapp/consents', body),
   retryMessage: (id: string) => post(`messages/${id}/retry`, {}),
   linkConversation: (id: string, customerId: string | null) => put(`conversations/${id}/customer`, { customerId }),
   finishConversation: (id: string) => post(`conversations/${id}/done`, {}),

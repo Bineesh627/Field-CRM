@@ -157,7 +157,7 @@ describe('upgrading a database that holds Phase 5 invoices', () => {
       COMMIT;`);
     expect(await state('legacy_finance')).toEqual(before);
 
-    expect(await migrate(here(migratorUrl))).toEqual(['012_commercial', '013_sla_reminders_exports', '014_whatsapp', '015_ai_suggestions', '016_tax_approval']);
+    expect(await migrate(here(migratorUrl))).toEqual(['012_commercial', '013_sla_reminders_exports', '014_whatsapp', '015_ai_suggestions', '016_tax_approval', '017_whatsapp_consent']);
     expect(await state('legacy_finance')).toEqual(before);
     expect((await db.query(PREFLIGHT)).rows).toEqual([{ invoices: 0, payments: 0 }]);
     // New invoices go on after the highest old number, so no number is used twice.

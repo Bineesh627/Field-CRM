@@ -276,6 +276,9 @@ need an `Idempotency-Key`, except the two `PUT`s. Flag Ver needs the version tha
 | `POST /webhooks/whatsapp` | `X-Hub-Signature-256` over the exact bytes | Public; stored once per event, then 200. Processing happens in the worker |
 | `GET`, `POST /api/v1/whatsapp/channels`; `PATCH /:id`; `POST /:id/verify`, `/disable`, `/templates/sync` | `settings.manage` | Ver. The access token is write-only |
 | `GET /api/v1/whatsapp/templates` | `message.view` | |
+| `GET /api/v1/whatsapp/consents?contactId=` or `?customerId=` | `message.view` | What they agree to now, and the history, newest first |
+| `POST /api/v1/whatsapp/consents` | `message.send` | I. `purpose`, `status`, `source`, `obtainedAt`, and `wording` when granted. The number is never taken from the request |
+| `GET /portal/v1/whatsapp-consent`; `POST` | Portal session | I. The customer's own choice: `purpose`, `agreed`, `language` |
 | `GET /api/v1/whatsapp/events`; `POST /:id/retry` | `settings.manage` | I. Events put aside after three rounds of five attempts |
 | `GET /api/v1/conversations`, `/:id` | `message.view` | `?waiting=true` for those who wait for a person |
 | `PUT /api/v1/conversations/:id/customer`; `POST /:id/done` | `message.send` | |
@@ -289,9 +292,11 @@ need an `Idempotency-Key`, except the two `PUT`s. Flag Ver needs the version tha
 - Error codes (409 unless said): `NOT_CONFIGURED` (503), `CHANNEL_TAKEN`, `WHATSAPP_REFUSED` (502), `NO_CHANNEL`,
   `TEMPLATE_NEEDED`, `TEMPLATE_NOT_USABLE`, `CONTACT_OPTED_OUT`, `PHONE_NOT_INTERNATIONAL`,
   `NUMBER_OF_ANOTHER_CUSTOMER`, `NOT_FAILED`, `ALREADY_RETRIED`, `AI_DISABLED`, `AI_LIMIT_REACHED` (429),
+  `CONSENT_MISSING`, `CONSENT_WITHDRAWN`, `CONSENT_INVALID`, `CONSENT_OUTDATED`, `NUMBER_NOT_YOURS`,
   `ALREADY_ASKED`, `LEAD_CLOSED`, `SUGGESTION_STALE`, `SUGGESTION_EXPIRED`, `ALREADY_DECIDED`.
 - A failed message has an `errorCode`: Meta's own as `META_<code>`, or `OUTCOME_UNKNOWN`, `CONTACT_OPTED_OUT`,
-  `CHANNEL_DISABLED`, `NOT_REACHED`.
+  `CHANNEL_DISABLED`, `NOT_REACHED`, or the reason why it was no longer allowed when its turn came: `TEMPLATE_NEEDED`,
+  `TEMPLATE_NOT_USABLE`, `CONSENT_MISSING`, `CONSENT_WITHDRAWN`, `CONSENT_INVALID`.
 
 ## 4. Uploads
 

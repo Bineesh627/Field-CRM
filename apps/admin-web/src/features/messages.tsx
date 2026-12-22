@@ -1,15 +1,16 @@
 /** WhatsApp conversations: who waits for an answer, what was said, and writing back. */
 import type { Conversation, Message } from '@core-field/shared-types';
-import { MAX_MESSAGE_LENGTH } from '@core-field/validation';
+import { isServiceTemplate, MAX_MESSAGE_LENGTH } from '@core-field/validation';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { commands, useConversation, useConversations, useMessages, useTemplates, useWrite } from '../api/resources.js';
+import { commands, type Recipient, useConsents, useConversation, useConversations, useMessages, useTemplates, useWrite } from '../api/resources.js';
 import { useSession } from '../app/session.js';
 import { useI18n } from '../i18n/index.js';
 import {
   ActionForm, Badge, Button, Card, Checkbox, DataTable, Dialog, Empty, ErrorNote, Field, FilterBar, Loaded, Ltr, PageHeader, Pager, Select, TextArea,
 } from '../ui/index.js';
 import { useDebounced, useListState } from '../ui/list-state.js';
+import { ConsentCard } from './consent.js';
 import { CustomerPicker } from './shared.js';
 
 const TONES: Record<string, string> = { queued: 'pending', sending: 'pending', sent: 'neutral', delivered: 'ok', read: 'ok', failed: 'danger' };
@@ -104,6 +105,7 @@ function View({ conversation: c }: { conversation: Conversation }) {
             </div>
           )}
         </Card>
+        <ConsentCard who={{ contactId: c.id }} />
       </div>
       {linking && (
         <Dialog title={t('messages.link')} onClose={() => setLinking(false)}>
@@ -141,7 +143,7 @@ function Thread({ messages }: { messages: Message[] }) {
             </div>
             {m.status === 'failed' && (
               <div className="hint">
-                {m.errorCode === 'OUTCOME_UNKNOWN' || m.errorCode === 'CONTACT_OPTED_OUT' || m.errorCode === 'CHANNEL_DISABLED' ? label('sendError', m.errorCode) : <span dir="auto">{m.error}</span>}{' '}
+                {m.errorCode && label('sendError', m.errorCode) !== m.errorCode ? label('sendError', m.errorCode) : <span dir="auto">{m.error}</span>}{' '}
                 {m.canRetry && can('message.send') && <Button variant="link" disabled={write.isPending} onClick={() => write.mutate(commands.retryMessage(m.id))}>{t('messages.retry')}</Button>}
               </div>
             )}
@@ -154,16 +156,20 @@ function Thread({ messages }: { messages: Message[] }) {
 }
 
 /** Free text while Meta allows it; after that only a template. */
-function Compose({ to, freeUntil, onSent }: { to: { contactId: string } | { customerId: string }; freeUntil: string | null; onSent?: () => void }) {
+function Compose({ to, freeUntil, onSent }: { to: Recipient; freeUntil: string | null; onSent?: () => void }) {
   const { t } = useI18n();
   const { formatDateTime } = useSession();
   const write = useWrite(['messages']);
   const templates = useTemplates();
+  const consents = useConsents(to);
   const usable = (templates.data ?? []).filter((x) => x.usable);
   const [text, setText] = useState('');
   const [templateId, setTemplateId] = useState('');
   const [values, setValues] = useState<string[]>([]);
   const template = usable.find((x) => x.id === templateId);
+  const purpose = template && (isServiceTemplate(template.category) ? 'service' : 'marketing');
+  // An answer needs no consent, but offers and news are never an answer.
+  const lacking = purpose && consents.data && !(purpose === 'service' && freeUntil) && consents.data[purpose] !== 'granted';
   if (!freeUntil && templates.data && !usable.length) return <p className="hint">{t('messages.noTemplates')}</p>;
   return (
     <ActionForm submit={t('messages.send')} onSubmit={async () => {
@@ -181,6 +187,7 @@ function Compose({ to, freeUntil, onSent }: { to: { contactId: string } | { cust
       {template ? (
         <>
           <p className="lines hint" dir="auto">{template.body}</p>
+          {lacking && <p className="alert info" role="status">{t(`consent.lacking.${purpose}`)}</p>}
           {template.parameters.map((name, i) => (
             <Field key={name} label={t('messages.value', { name })} required maxLength={500} value={values[i] ?? ''} onChange={(e) => setValues(values.map((v, n) => (n === i ? e.target.value : v)))} />
           ))}

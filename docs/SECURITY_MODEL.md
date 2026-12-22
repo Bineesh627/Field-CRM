@@ -208,6 +208,11 @@ Status: **requirements and plan**. No control is implemented yet. Source: Revisi
   never returned, logged or audited.
 - **Nothing is sent twice by the system.** If Meta's answer is lost, the message is marked as unknown and only a
   person can send it again. Meta's later report settles it, because every message carries our own ID.
+- **Consent** is checked by the database for every outgoing message, when it is queued and again when it is sent, whichever part
+  of the program sends it. Both hold the contact's row, so a STOP at the same moment either comes first or finds the message
+  already on its way. The history is append-only, also for the application's login.
+- **The portal** reaches the WhatsApp contacts and consents of its own customer and no others. Messages and the company's
+  numbers stay closed; `company_uses_whatsapp()` tells it yes or no and nothing else.
 - **The model's answer** has to match a strict schema, name only sources it was given, and hold no phone number,
   email or link. Otherwise it is discarded.
 - **What accepting can do** is a closed list in `kinds.ts`: score a lead, add a note, plan a follow-up, create a
