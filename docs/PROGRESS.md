@@ -11,12 +11,12 @@ leave, attendance and availability are built, and approved leave refuses assignm
 review and acceptance are still open. Branch `phase-3` is pushed and passed CI; it is not merged.
 
 **Phase 4 (field worker app): built and tested on this machine; the phase is not complete.** It
-has not been tried on real phones, which its gate requires (P4-11), and it is committed on
-`phase-3` but not pushed or run through CI.
+has not been tried on real phones, which its gate requires (P4-11), and it is pushed on
+`phase-3`, where it passed CI, but not merged.
 
 **Phase 5 (customer portal): built and tested on this machine; the phase is not complete.** The
 portal is at `/portal/` on each company's own address. Customers can approve extra work from a link
-with no password. It is committed but not pushed or run through CI, and its Arabic wording needs review (rows
+with no password. It is pushed and passed CI, but its Arabic wording needs review (rows
 in [ARABIC_REVIEW.csv](ARABIC_REVIEW.csv) starting `portal`; the email text is in `messages.ts` of the
 notifications module).
 Invoices can be read but not yet created: that is Phase 6.
@@ -29,8 +29,8 @@ Invoices can be read but not yet created: that is Phase 6.
 | 1. Foundation and security | Complete (confirmed by the product owner) |
 | 2. CRM and field operations API | Complete (accepted by the product owner) |
 | 3. Admin dashboard, dispatch and scheduling | In progress: screens and workforce scheduling done; Arabic review and acceptance open |
-| 4. Field worker app | In progress: built and tested locally; real phones, Arabic review, CI and acceptance open |
-| 5. Customer portal | In progress: built and tested locally; Arabic review, CI and acceptance open |
+| 4. Field worker app | In progress: built and tested locally; real phones, Arabic review and acceptance open |
+| 5. Customer portal | In progress: built, tested and passing CI; Arabic review and acceptance open |
 | 6. Commercial operations | Not started |
 | 7. WhatsApp and AI | Not started |
 
@@ -195,7 +195,7 @@ blocked phone, and scanning a QR code with a (simulated) camera while offline.
 | Browser journeys (Edge) | 16 of 16 pass, five of them for the field app |
 | Docker images `api` and `web`; field app served by nginx | Both build; nginx answers `/field/`, its deep links, service worker and manifest with the intended headers |
 | Dependency audit (`npm audit --audit-level=high`) | No vulnerabilities |
-| CI on GitHub | **Not run**: committed locally, not pushed |
+| CI on GitHub, commit `14090cd` | Pass: `verify` (with the browser journeys), `scan` and `images` ([run](https://github.com/Bineesh627/Field-CRM/actions/runs/51111002563)) |
 | Real Android and iOS phones | **Not tested** |
 | Development database and running stack | Not touched; migrations 007 to 010 are not applied to them |
 
@@ -258,8 +258,9 @@ repeats that in the database (`app.customer_id`). Records of others answer 404. 
 | Portal security tests | Every `/portal/v1/*` route attacked across customers and companies; a route without an attack fails the run. Checked that removing the isolation makes them fail |
 | Browser journeys (Edge) | 17 of 17 pass, including a link opened on a phone-sized screen |
 | Docker image `web`; portal served by nginx | Builds; `/portal/` has its own headers and `/portal/v1` goes to the API |
-| CI on GitHub | **Not run**: committed locally, not pushed |
+| CI on GitHub, commit `14090cd` | Pass: `verify` (with the browser journeys), `scan` and `images` ([run](https://github.com/Bineesh627/Field-CRM/actions/runs/51111002563)) |
 | Real phones and real email delivery | **Not tested** |
+| Migrations 009, 010 and 011 | Applied one at a time to a fresh database holding a company, a customer, a job and extra work: records kept, nothing left to apply on a second run, isolation and grant checks clean |
 | Development database and running stack | Not touched; migration 011 is not applied to them |
 
 To run it, add `PORTAL_JWT_SECRET` (32 characters or more, different from `STAFF_JWT_SECRET`) to `.env`.
@@ -333,6 +334,8 @@ Each has a working behaviour today. Changing one is a change request.
   expiring keys there.
 - Attachments announced but never uploaded stay as `pending` rows. Nothing removes them.
 - Job attachments pass through the API, not presigned storage links.
+- CI warns that `actions/checkout@v4` and `actions/setup-node@v4` target Node.js 20, which GitHub has
+  deprecated; they run on Node.js 24 for now.
 - `docs/openapi.json` lists routes and request bodies but no response schemas.
 - The worker invitation test timed out once during Phase 1 and the cause was not found.
 - The browser journeys sign up ten companies, the app's limit per hour. A retried journey that signs
@@ -373,5 +376,6 @@ Each has a working behaviour today. Changing one is a change request.
 | 2026-12-22 | P3-08 Map and visit order | Position plot accepted; advisory straight-line visit order for a chosen technician |
 | 2026-12-22 | P3-03 screens, P3-07 availability | Team schedule screens; the board, booking dialog and calendar show leave and shifts; a journey in both languages |
 | 2026-12-22 | Phase 4 decisions | Seven days offline, held work to administrators and supervisors, rating with comment, no app PIN |
-| 2026-12-22 | Phase 4 field app | Migration 010, device registry, sync API, installable offline app, admin screens; verified as above. Committed with Phase 5, not pushed |
-| 2026-12-22 | Phase 5 customer portal | Migration 011, portal API and app, staff screens, security tests; verified as above. Committed with Phase 4, not pushed |
+| 2026-12-22 | Phase 4 field app | Migration 010, device registry, sync API, installable offline app, admin screens; verified as above. Committed with Phase 5 as `14090cd` |
+| 2026-12-22 | Phase 5 customer portal | Migration 011, portal API and app, staff screens, security tests; verified as above. Committed with Phase 4 as `14090cd` |
+| 2026-12-22 | Phase 4 and 5 CI | `phase-3` pushed at `14090cd`; `verify`, `scan` and `images` passed. Migrations 009 to 011 checked one at a time on a fresh database. Phase 5 awaits approval |
