@@ -1,0 +1,61 @@
+import { z } from 'zod';
+
+const integer = (min: number, max: number, fallback: number) =>
+  z.coerce.number().int().min(min).max(max).default(fallback);
+
+const schema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: integer(0, 65535, 3000),
+    DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    DATABASE_POOL_MAX: integer(1, 100, 10),
+    REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+    QUEUE_PREFIX: z.string().min(1).default('cf'),
+    BASE_DOMAIN: z.string().regex(/^[a-z0-9.-]+$/, 'must be a lower-case domain name'),
+    PUBLIC_SCHEME: z.enum(['http', 'https']).default('https'),
+    PUBLIC_PORT: z.coerce.number().int().min(1).max(65535).optional(),
+    STAFF_JWT_SECRET: z.string().min(32, 'must be at least 32 characters'),
+    ACCESS_TOKEN_TTL_SECONDS: integer(60, 3600, 900),
+    REFRESH_TOKEN_TTL_DAYS: integer(1, 90, 14),
+    SESSION_ABSOLUTE_TTL_DAYS: integer(1, 365, 60),
+    COOKIE_SECURE: z.stringbool().default(true),
+    TRUST_PROXY_HOPS: integer(0, 5, 0),
+    SMTP_HOST: z.string().min(1),
+    SMTP_PORT: integer(1, 65535, 587),
+    SMTP_SECURE: z.stringbool().default(false),
+    SMTP_USER: z.string().optional(),
+    SMTP_PASSWORD: z.string().optional(),
+    MAIL_FROM: z.string().min(3),
+    IDEMPOTENCY_RETENTION_DAYS: integer(30, 365, 30),
+    OUTBOX_POLL_MS: integer(100, 60_000, 2000),
+  })
+  .superRefine((env, ctx) => {
+    if (env.NODE_ENV !== 'production') return;
+    const fail = (path: string, message: string) =>
+      ctx.addIssue({ code: 'custom', path: [path], message });
+    if (!env.COOKIE_SECURE) fail('COOKIE_SECURE', 'must be true in production');
+    if (env.PUBLIC_SCHEME !== 'https') fail('PUBLIC_SCHEME', 'must be https in production');
+    if (env.BASE_DOMAIN === 'localhost') fail('BASE_DOMAIN', 'cannot be localhost in production');
+    if (/change[-_]?me/i.test(env.STAFF_JWT_SECRET)) fail('STAFF_JWT_SECRET', 'is a placeholder');
+  });
+
+export type Config = z.infer<typeof schema>;
+
+export const CONFIG = Symbol('CONFIG');
+
+/** Validates the environment. Error messages name variables but never show their values. */
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const present = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== ''));
+  const result = schema.safeParse(present);
+  if (!result.success) {
+    throw new Error(`Invalid environment:\n${z.prettifyError(result.error)}`);
+  }
+  return result.data;
+}
+
+/** Base URL of the web app, optionally on a tenant subdomain. */
+export function webUrl(config: Config, slug?: string): string {
+  const host = slug ? `${slug}.${config.BASE_DOMAIN}` : config.BASE_DOMAIN;
+  const port = config.PUBLIC_PORT ? `:${config.PUBLIC_PORT}` : '';
+  return `${config.PUBLIC_SCHEME}://${host}${port}`;
+}

@@ -1,0 +1,53 @@
+{
+  "name": "core-field",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "packages/shared-types",
+    "packages/validation",
+    "infrastructure/database",
+    "apps/backend",
+    "apps/admin-web"
+  ],
+  "scripts": {
+    "build:packages": "npm run build -w @core-field/shared-types -w @core-field/validation -w @core-field/database",
+    "build": "npm run build:packages && npm run build -w @core-field/backend -w @core-field/admin-web",
+    "typecheck": "npm run build:packages && npm run typecheck -w @core-field/backend -w @core-field/admin-web && tsc -p tests/tsconfig.json",
+    "lint": "eslint . --max-warnings=0",
+    "test": "npm run build:packages && vitest run",
+    "test:unit": "npm run build:packages && vitest run --project unit --project web",
+    "test:integration": "npm run build:packages && vitest run --project integration",
+    "test:security": "npm run build:packages && vitest run --project security",
+    "db:migrate": "npm run build:packages && node --env-file-if-exists=.env infrastructure/database/dist/cli.js migrate",
+    "db:provision": "npm run build:packages && node --env-file-if-exists=.env infrastructure/database/dist/cli.js provision",
+    "db:check": "npm run build:packages && node --env-file-if-exists=.env infrastructure/database/dist/cli.js check",
+    "dev:api": "npm run build && node --env-file-if-exists=.env apps/backend/dist/main.js",
+    "dev:worker": "npm run build && node --env-file-if-exists=.env apps/backend/dist/worker.js",
+    "dev:web": "npm run build:packages && npm run dev -w @core-field/admin-web"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@nestjs/testing": "^12.7.4",
+    "@swc/core": "^1.16.32",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/cookie-parser": "^1.4.10",
+    "@types/express": "^5.0.6",
+    "@types/node": "^24.19.5",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
+    "@types/supertest": "^7.2.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "jsdom": "^31.3.0",
+    "supertest": "^7.3.2",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "unplugin-swc": "^2.0.0",
+    "vitest": "^5.1.2"
+  }
+}

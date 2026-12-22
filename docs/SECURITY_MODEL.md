@@ -1,0 +1,141 @@
+# Security Model
+
+Status: **requirements and plan**. No control is implemented yet. Source: Revision 4, with Revision 3 where not superseded. Issue IDs are defined in [ARCHITECTURE_DECISIONS.md](ARCHITECTURE_DECISIONS.md).
+
+## 1. What we protect, and from whom
+
+| Asset | Main threats |
+| --- | --- |
+| Tenant data | Another tenant's staff, a missing filter, a forged tenant ID, a misconfigured database role |
+| Customer data inside a tenant | Another customer through the portal (IDOR), an over-permitted staff role |
+| Sessions and links | Theft, replay, a leaked magic link, CSRF, a lost phone |
+| Money and stock records | Double submission, races, unauthorised refunds, edits to issued documents |
+| Audit trail | Tampering, or actions attributed to the wrong person |
+| Offline data on phones | Lost or shared devices, XSS, browser storage loss |
+| AI and messaging | Prompt injection in customer messages, replayed or forged webhooks |
+
+## 2. Trust boundaries
+
+| Boundary | Control |
+| --- | --- |
+| Browser or phone to API | Tenant from subdomain, session match, guard, DTO validation |
+| Staff to portal | Separate routes, audience, signing key and session store |
+| API to database | Low-privilege login, tenant-scoped transaction, forced RLS |
+| Before a tenant is known | Only `lookup_tenant`, `lookup_channel` and `signup_tenant` |
+| Queue to worker | Tenant ID in the job payload, reapplied as transaction context |
+| WhatsApp to API | Signature check before anything else |
+| Model output to core data | Suggestions only; a permitted person applies them |
+| Client to object storage | Short-lived scoped access; verified before use |
+
+**Database roles**
+
+| Role | Login | Access |
+| --- | --- | --- |
+| Migration owner | Deployment only | Owns tables; never available to the application |
+| `cf_api` via `cf_api_login` | Yes | Tenant data under RLS; no update or delete on append-only tables |
+| `cf_ai` via `cf_ai_login` | Yes | Reads approved tables, inserts suggestions |
+| `cf_provisioner` | No (ADR-016) | Owns the three pre-tenant functions |
+| Worker role | Yes (ADR-014) | As `cf_api`, plus listing tenant IDs for sweeps |
+| Retention role | Separately controlled | Audit archiving under an approved policy |
+
+## 3. Security-critical requirements
+
+"Source" is the architecture unless marked **P** (proposed in this review). "Phase" is when it is first enforced.
+
+### Tenant and customer isolation
+
+| ID | Requirement | Source | Phase |
+| --- | --- | --- | --- |
+| SEC-01 | The tenant comes from the subdomain and matches the session; it is never read from the body | Rev 3 | 1 |
+| SEC-02 | Every request sets the tenant inside its transaction, so it cannot leak through a pooled connection | Rev 3 | 1 |
+| SEC-03 | RLS is forced on every tenant table; missing context returns and inserts nothing | Rev 3, §3.4 | 1 |
+| SEC-04 | Foreign keys between tenant records include `tenant_id` | Rev 3 | 1 |
+| SEC-05 | Runtime logins own no tables and cannot bypass RLS; secrets come from the secret manager | §3.3 | 1 |
+| SEC-06 | Tests connect with real runtime logins | §3.4 | 1 |
+| SEC-07 | Every portal query filters by the session's `customer_id`, because RLS separates only tenants | Rev 3 | 5 |
+| SEC-08 | Cross-customer asset and contract links are rejected | §2.2 | 2, 6 |
+| SEC-09 | `SECURITY DEFINER` functions have a fixed `search_path`, narrow rights and no dynamic SQL from input | §3.3 | 1 |
+
+### Authentication and sessions
+
+| ID | Requirement | Source | Phase |
+| --- | --- | --- | --- |
+| SEC-10 | Passwords use Argon2id | Rev 3 | 1 |
+| SEC-11 | Refresh tokens rotate and only hashes are stored | Rev 3 | 1 |
+| SEC-12 | Reuse of an old refresh token revokes the whole session family | **P** (G-03) | 1 |
+| SEC-13 | Staff and portal tokens are rejected on each other's routes | Rev 3 | 1, 5 |
+| SEC-14 | Magic links expire and can be revoked; revoking one ends its sessions; both are checked on each request | Rev 3 | 5 |
+| SEC-15 | Portal token queries filter by `tenant_id` as well as hash | Rev 3 | 5 |
+| SEC-16 | Cookies are HttpOnly, Secure, host-only and SameSite, with CSRF protection on cookie-authenticated writes | HttpOnly: Rev 3; rest **P** (G-23) | 1 |
+| SEC-17 | Signup has email verification, reserved slugs and rate limits | Rev 3 | 1 |
+| SEC-18 | Login and reset are rate-limited and do not reveal whether an account exists | **P** | 1 |
+| SEC-19 | Deactivating a user or revoking a device stops refresh and sync | §4 | 1, 4 |
+
+### Authorisation and audit
+
+| ID | Requirement | Source | Phase |
+| --- | --- | --- | --- |
+| SEC-20 | Deny by default; a route without a declared guard fails the build | Rev 3 | 1 |
+| SEC-21 | Each job transition checks its own permission, fields and reason | §2.5 | 2 |
+| SEC-22 | The last tenant admin is protected under concurrency | §8 | 1 |
+| SEC-23 | Self-approval is refused; the admin override is logged | Rev 3 | 2, 6 |
+| SEC-24 | Audit rows cannot be updated or deleted: no grant, plus a trigger. Truncation is also blocked (**P**) | §3.2 | 1 |
+| SEC-25 | Audit names the true actor: user, customer or system | §3.1 | 1 |
+
+### Data, input and integrity
+
+| ID | Requirement | Source | Phase |
+| --- | --- | --- | --- |
+| SEC-26 | Stored idempotency responses hold the minimum personal data and are purged on schedule | Purge: Rev 3; minimum **P** | 1 |
+| SEC-27 | Offline writes are idempotent; a reused key with a different body gets 422 | Rev 3, §2.10 | 1 |
+| SEC-28 | All input is validated; sort keys are allowlisted | §7 | 1 |
+| SEC-29 | Errors never reveal internals or another tenant's records | §7.1 | 1 |
+| SEC-30 | Logs exclude passwords, tokens, magic links, payment credentials and signatures | §11.2 | 1 |
+| SEC-31 | Uploads are checked for size, real type, ownership and checksum before use | §4.3 | 2 |
+| SEC-32 | Strict Content Security Policy; no unsafe HTML injection | §4.1 | 3 |
+| SEC-33 | CSV exports neutralise formula cells; imports limit size and rows | **P** | 2, 6 |
+| SEC-34 | Payments lock the invoice, reject overpayment by default and never trust client status | §2.9 | 6 |
+| SEC-35 | Refunds are separately authorised, idempotent and audited | §2.9 | 6 |
+| SEC-36 | Issued invoices cannot be altered | Rev 3 | 6 |
+
+### Offline, messaging and AI
+
+| ID | Requirement | Source | Phase |
+| --- | --- | --- | --- |
+| SEC-37 | No passwords, refresh tokens or raw magic links in IndexedDB | §4.1 | 4 |
+| SEC-38 | Only data needed for assigned work is cached, with a documented retention period | §4.1 | 4 |
+| SEC-39 | A device ID alone proves nothing; the credential is stored hashed | §4 | 4 |
+| SEC-40 | Webhook signatures are checked first, and replays have no effect | Rev 3 | 7 |
+| SEC-41 | Inbound text is untrusted and the model has no write tools | Rev 3 | 7 |
+| SEC-42 | The AI role reads only approved tables and cannot change core records | Rev 3, §3.4 | 7 |
+| SEC-43 | Accepting a suggestion rechecks permission, expiry and target version in one transaction | Rev 3 | 7 |
+
+### Operations
+
+| ID | Requirement | Source | Phase |
+| --- | --- | --- | --- |
+| SEC-44 | Encrypted automated backups, point-in-time recovery, separate credentials and restore drills | §11.1 | Before production |
+| SEC-45 | Migrations run under their own identity | §11.3 | 1 |
+| SEC-46 | Separate development, staging and production | §11.3 | Before production |
+| SEC-47 | Dependency and secret scanning in CI | §4.1 (patching); scanning **P** | 1 |
+
+## 4. Findings that need care
+
+1. **A provisioner login would undermine isolation (C-05).** RLS policies written for `cf_provisioner` apply to its members. A login with that membership could read every tenant's ID and slug and insert an administrator into any tenant. The API does not need it.
+2. **Portal isolation has one layer, not four.** Within a tenant, only application code separates customers. The IDOR suite must discover routes automatically, so a new endpoint cannot be missed. A second RLS setting for the customer could add depth and is worth considering in Phase 5.
+3. **Silent backfills (C-06).** Forced RLS can make a migration change nothing and still succeed.
+4. **Cross-tenant sweeps (G-02).** The tempting fix is a role that bypasses RLS. ADR-014 avoids that.
+5. **Slug lookup reveals which companies are customers.** This is inherent in subdomains; rate limits reduce it.
+6. **CSRF is not mentioned** in the architecture, although refresh and portal sessions use cookies.
+7. **`cf_ai` can read whole customer rows.** Limit columns, or confirm what may reach a model (PO-30).
+
+## 5. Stated limitations
+
+- Browser encryption does not protect against a compromised phone or active XSS (§4.1).
+- A revoked device that stays offline keeps its data until it reconnects or local retention expires.
+- A duplicate WhatsApp message is possible if a worker dies between sending and recording (Rev 3).
+- No country-specific privacy, tax or e-invoicing compliance is claimed.
+
+## 6. Still to be decided
+
+PO-14 to PO-17 (sign-in, MFA, signup, permissions), PO-06 and PO-07 (offline retention, GPS), PO-28 to PO-30 (operator access, retention and residency, AI data sharing).

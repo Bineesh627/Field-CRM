@@ -1,0 +1,208 @@
+import type { ClientBase } from 'pg';
+
+/** The only tables allowed to have no tenant_id. */
+export const GLOBAL_TABLES = new Set(['tenants', 'role_permissions', 'pgmigrations']);
+
+export const RUNTIME_ROLES = [
+  'cf_api',
+  'cf_ai',
+  'cf_worker',
+  'cf_provisioner',
+  'cf_api_login',
+  'cf_worker_login',
+];
+
+const PRIVILEGES = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE'] as const;
+
+/** Exact table privileges of cf_api. S=select I=insert U=update D=delete. */
+export const EXPECTED_API_GRANTS: Record<string, string> = {
+  tenants: 'S', // UPDATE is granted per column
+  tax_rates: 'SIU',
+  users: 'SIU',
+  user_roles: 'SID',
+  tenant_role_labels: 'SIUD',
+  role_permissions: 'S',
+  sessions: 'SIUD',
+  auth_tokens: 'SIUD',
+  audit_log: 'SI',
+  idempotency_keys: 'SIUD',
+  number_sequences: 'SIU',
+  outbox: 'SIUD',
+  workflows: 'SIU',
+  workflow_statuses: 'SIU',
+  form_templates: 'SI',
+  job_types: 'SIU',
+  pgmigrations: '',
+};
+
+interface TableRow {
+  name: string;
+  kind: string;
+  rls: boolean;
+  forced: boolean;
+  has_tenant: boolean;
+  options: string[] | null;
+}
+
+interface PolicyRow {
+  table: string;
+  policy: string;
+  roles: string[];
+  using: string | null;
+  check: string | null;
+}
+
+export async function checkRowLevelSecurity(db: ClientBase): Promise<string[]> {
+  const violations: string[] = [];
+  const { rows: tables } = await db.query<TableRow>(`
+    SELECT c.relname AS name, c.relkind AS kind, c.relrowsecurity AS rls,
+           c.relforcerowsecurity AS forced, c.reloptions AS options,
+           EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid
+                   AND a.attname = 'tenant_id' AND NOT a.attisdropped) AS has_tenant
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relkind IN ('r','p','v','m')`);
+  const { rows: policies } = await db.query<PolicyRow>(`
+    SELECT c.relname AS table, p.polname AS policy,
+           ARRAY(SELECT coalesce(r.rolname, 'public')::text FROM unnest(p.polroles) AS o(oid)
+                 LEFT JOIN pg_roles r ON r.oid = o.oid) AS roles,
+           pg_get_expr(p.polqual, p.polrelid) AS using,
+           pg_get_expr(p.polwithcheck, p.polrelid) AS check
+    FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid
+    JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public'`);
+
+  for (const table of tables) {
+    if (table.kind === 'v' || table.kind === 'm') {
+      if (!table.options?.includes('security_invoker=true')) {
+        violations.push(`view ${table.name} would bypass row-level security`);
+      }
+      continue;
+    }
+    const tenantPolicy = table.name === 'tenants' ? 'own_tenant' : 'tenant_isolation';
+    if (!table.has_tenant && table.name !== 'tenants') {
+      if (!GLOBAL_TABLES.has(table.name)) violations.push(`${table.name} has no tenant_id`);
+      continue;
+    }
+    if (!table.rls) violations.push(`${table.name}: row-level security is not enabled`);
+    if (!table.forced) violations.push(`${table.name}: row-level security is not forced`);
+
+    const own = policies.filter((p) => p.table === table.name);
+    const main = own.find((p) => p.policy === tenantPolicy);
+    if (!main) violations.push(`${table.name}: policy ${tenantPolicy} is missing`);
+    else if (!main.using?.includes('app.tenant_id') || !main.check?.includes('app.tenant_id')) {
+      violations.push(`${table.name}: policy ${tenantPolicy} does not filter by app.tenant_id`);
+    }
+    for (const extra of own) {
+      if (extra.policy === tenantPolicy) continue;
+      if (extra.roles.join() !== 'cf_provisioner') {
+        violations.push(`${table.name}: policy ${extra.policy} widens access for ${extra.roles.join()}`);
+      }
+    }
+  }
+  return violations;
+}
+
+/** Every foreign key between two tenant tables must include tenant_id. */
+export async function checkTenantForeignKeys(db: ClientBase): Promise<string[]> {
+  const { rows } = await db.query<{ name: string; source: string; target: string }>(`
+    SELECT con.conname AS name, src.relname AS source, dst.relname AS target
+    FROM pg_constraint con
+    JOIN pg_class src ON src.oid = con.conrelid
+    JOIN pg_class dst ON dst.oid = con.confrelid
+    JOIN pg_attribute a ON a.attrelid = src.oid AND a.attname = 'tenant_id'
+    JOIN pg_attribute b ON b.attrelid = dst.oid AND b.attname = 'tenant_id'
+    WHERE con.contype = 'f' AND NOT (a.attnum = ANY (con.conkey))`);
+  return rows.map((r) => `${r.source}.${r.name} references ${r.target} without tenant_id`);
+}
+
+export async function checkRuntimeRoles(db: ClientBase): Promise<string[]> {
+  const violations: string[] = [];
+  const roles = await db.query<{ name: string; unsafe: boolean; login: boolean }>(
+    `SELECT rolname AS name, rolcanlogin AS login,
+            (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb) AS unsafe
+     FROM pg_roles WHERE rolname = ANY($1)`,
+    [RUNTIME_ROLES],
+  );
+  for (const role of roles.rows) {
+    if (role.unsafe) violations.push(`${role.name} has superuser-like attributes`);
+    if (role.login && !role.name.endsWith('_login')) violations.push(`${role.name} can log in`);
+  }
+
+  const owned = await db.query<{ owner: string; name: string }>(
+    `SELECT r.rolname AS owner, c.relname AS name FROM pg_class c
+     JOIN pg_roles r ON r.oid = c.relowner WHERE r.rolname = ANY($1)`,
+    [RUNTIME_ROLES],
+  );
+  violations.push(...owned.rows.map((r) => `${r.owner} owns ${r.name}`));
+
+  const provisioner = await db.query<{ name: string }>(
+    `SELECT rolname AS name FROM pg_roles
+     WHERE rolname = ANY($1) AND rolname <> 'cf_provisioner'
+       AND pg_has_role(oid, 'cf_provisioner', 'MEMBER')`,
+    [RUNTIME_ROLES],
+  );
+  violations.push(...provisioner.rows.map((r) => `${r.name} is a member of cf_provisioner`));
+  return violations;
+}
+
+export async function checkGrants(db: ClientBase): Promise<string[]> {
+  const violations: string[] = [];
+  const tables = await db.query<{ name: string }>(
+    `SELECT c.relname AS name FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'public' AND c.relkind IN ('r','p')`,
+  );
+  const roles = await db.query<{ name: string }>(
+    'SELECT rolname AS name FROM pg_roles WHERE rolname = ANY($1)',
+    [['cf_api', 'cf_api_login', 'cf_worker', 'cf_worker_login', 'cf_ai']],
+  );
+
+  for (const { name: table } of tables.rows) {
+    const expected = EXPECTED_API_GRANTS[table];
+    if (expected === undefined) {
+      violations.push(`${table}: no expected grants are declared`);
+      continue;
+    }
+    for (const { name: role } of roles.rows) {
+      const { rows } = await db.query<Record<string, boolean>>(
+        `SELECT ${PRIVILEGES.map((p) => `has_table_privilege($1, $2, '${p}') AS "${p}"`).join(', ')}`,
+        [role, `public.${table}`],
+      );
+      const actual = PRIVILEGES.filter((p) => rows[0]![p])
+        .map((p) => p[0])
+        .join('');
+      const wanted = role === 'cf_ai' ? '' : expected; // nothing for AI until Phase 7
+      if (actual !== wanted) violations.push(`${role} on ${table}: has "${actual}", expected "${wanted}"`);
+    }
+  }
+
+  const functions: Array<[string, string, boolean]> = [
+    ['cf_api', 'lookup_tenant(text)', true],
+    ['cf_api', 'signup_tenant(text,text,text,text,text,text,text)', true],
+    ['cf_api', 'list_tenant_ids()', false],
+    ['cf_api', 'apply_tenant_rls()', false],
+    ['cf_worker', 'list_tenant_ids()', true],
+    ['cf_ai', 'lookup_tenant(text)', false],
+    ['cf_ai', 'signup_tenant(text,text,text,text,text,text,text)', false],
+    ['public', 'lookup_tenant(text)', false],
+    ['public', 'list_tenant_ids()', false],
+    ['public', 'signup_tenant(text,text,text,text,text,text,text)', false],
+  ];
+  for (const [role, fn, wanted] of functions) {
+    const { rows } = await db.query<{ allowed: boolean }>(
+      `SELECT has_function_privilege($1, $2, 'EXECUTE') AS allowed`,
+      [role, `public.${fn}`],
+    );
+    if (rows[0]!.allowed !== wanted) {
+      violations.push(`${role} EXECUTE on ${fn}: expected ${wanted}`);
+    }
+  }
+  return violations;
+}
+
+export async function runAllChecks(db: ClientBase): Promise<string[]> {
+  return [
+    ...(await checkRowLevelSecurity(db)),
+    ...(await checkTenantForeignKeys(db)),
+    ...(await checkRuntimeRoles(db)),
+    ...(await checkGrants(db)),
+  ];
+}

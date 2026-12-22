@@ -1,0 +1,185 @@
+# API Contract
+
+Status: **planning draft**. The conventions come from Revision 4 §7. Endpoint paths are proposals, apart from `POST /jobs/:id/assign` and `POST /extra-work/:id/approve`, which appear in the architecture. Once code exists, the OpenAPI document generated from DTOs is the authority and CI tests it against the implementation.
+
+Permissions are defined in [RBAC_MATRIX.md](RBAC_MATRIX.md). Issue IDs are defined in [ARCHITECTURE_DECISIONS.md](ARCHITECTURE_DECISIONS.md).
+
+## 1. Surfaces
+
+| Surface | Base path | Principal | Guard |
+| --- | --- | --- | --- |
+| Staff API | `/api/v1` | Staff user | `StaffGuard` and a declared permission |
+| Portal API | `/portal/v1` | Customer | `PortalGuard` and a fixed action |
+| Public | Explicit `@Public` routes only | None | Rate limits |
+| Provider webhooks | `/api/v1/webhooks/*` (proposed) | Provider signature | Signature check, then `lookup_channel` |
+
+A token for one surface is rejected on the other. The tenant comes from the subdomain and must match the session; it is never read from the body. PO-02 may change how the tenant is found.
+
+## 2. Conventions
+
+### Requests
+
+- DTO validation covers path, query, body and upload metadata. Unknown fields are rejected on security-sensitive commands; proposed for all commands.
+- `Idempotency-Key: <uuid>` is sent on every offline-capable write and every create or money/stock command. The architecture requires it for offline writes, lead conversion and refunds; the wider use is proposed.
+- Updates to versioned records carry the `version` they were based on.
+- Times are ISO 8601 with offset. Money is a decimal string, never a JSON float (proposed, follows the no-floating-point rule).
+
+### Errors
+
+```json
+{
+  "error": {
+    "code": "JOB_VERSION_CONFLICT",
+    "message": "The job has changed since it was loaded.",
+    "request_id": "request-correlation-id",
+    "details": { "current_version": 4 }
+  }
+}
+```
+
+| Condition | HTTP |
+| --- | --- |
+| Invalid request | 400 |
+| Unauthenticated | 401 |
+| Authenticated but forbidden | 403 |
+| Not found, or not visible to this caller | 404 |
+| Version or state conflict | 409 |
+| Idempotency key reused with a different body | 422 |
+| Rate limited | 429 |
+| Unexpected failure | 500 |
+
+Responses never include stack traces, SQL errors, secrets, storage paths or hints that another tenant's record exists. Another tenant's or another customer's record returns 404, not 403.
+
+Rev 3 says a 409 returns the current record; the Revision 4 example returns only `current_version`. Proposed: both, with the record in `details.current`, filtered to what the caller may see.
+
+Proposed error codes beyond the example: `VALIDATION_FAILED`, `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `IDEMPOTENCY_KEY_MISMATCH`, `RATE_LIMITED`, `ASSIGNMENT_OVERLAP`, `STAFF_UNAVAILABLE`, `TRANSITION_NOT_ALLOWED`, `TRANSITION_REQUIREMENTS_MISSING`, `LEAD_ALREADY_CONVERTED`, `JOB_REASSIGNED`, `JOB_CANCELLED`, `STOCK_INSUFFICIENT`, `PAYMENT_EXCEEDS_BALANCE`, `LAST_ADMIN_PROTECTED`, `SELF_APPROVAL_FORBIDDEN`, `DEVICE_REVOKED`, `SUGGESTION_STALE`.
+
+### Lists
+
+Pagination is bounded with a stable sort; long timelines and message histories use cursors. Tenant and permission scope apply before user filters. Sort keys come from an allowlist. Archived records are hidden by default. The maximum page size is not specified; proposed default 25, maximum 100.
+
+### Idempotency
+
+1. Insert the key, principal and normalised request hash in the same transaction as the change.
+2. A completed identical request returns the stored status and body.
+3. The same key with a different hash returns 422.
+4. A concurrent duplicate waits on the unique key, then gets the stored response.
+
+Rolled-back requests store nothing, so a corrected retry is possible. Stored bodies may contain personal data for 30 days or more, so store the minimum (SEC-26).
+
+## 3. Endpoints by phase
+
+**I** idempotency key · **Ver** version required. Reads are omitted where they are plain list and detail routes under the area's `view` permission.
+
+### Phase 1: foundation
+
+| Method and path | Permission | Flags |
+| --- | --- | --- |
+| `POST /api/v1/signup` | Public, rate-limited | See PO-16; no tenant exists yet, so the idempotency table cannot be used |
+| `POST /api/v1/signup/verify` | Public, rate-limited | G-01 |
+| `POST /api/v1/auth/login` | Public, rate-limited | PO-14 |
+| `POST /api/v1/auth/refresh` | Refresh cookie | CSRF protection (G-23) |
+| `POST /api/v1/auth/logout` | Staff | |
+| `POST /api/v1/auth/password/forgot`, `/reset` | Public, rate-limited | Same response whether or not the account exists |
+| `POST /api/v1/auth/invitation/accept` | Public, rate-limited | Single-use token |
+| `GET /api/v1/me` | Staff | Permissions and labels for the UI |
+| `GET, PATCH /api/v1/settings` | `settings.manage` | |
+| `GET, POST, PATCH /api/v1/tax-rates` | `settings.manage` | I on create |
+| `GET, PUT /api/v1/role-labels` | `role_label.manage` | |
+| `GET, POST, PATCH /api/v1/users` | `user.view`, `user.manage` | I on create |
+| `PUT /api/v1/users/:id/roles` | `user.manage` | Last-admin rule |
+| `POST /api/v1/users/:id/deactivate` | `user.manage` | Last-admin rule; revokes sessions |
+| `POST /api/v1/users/:id/activate` | `user.manage` | |
+| `GET /api/v1/audit-log` | `audit.view` | Cursor |
+| `GET /health/live`, `/health/ready` | Public | No detail in the body |
+
+### Phase 2: CRM and field operations
+
+| Method and path | Permission | Flags |
+| --- | --- | --- |
+| `/customers`, `/assets` create, update, archive | `customer.*`, `asset.*` | I |
+| `POST /imports`, `GET /imports/:id` | By target entity | I; runs in a worker (G-16) |
+| `/leads` create, update | `lead.edit` | I |
+| `POST /leads/:id/activities` | `lead.edit` | I |
+| `POST /leads/:id/convert` | `lead.convert` | I; one transaction (PO-18) |
+| `/workflows`, `/form-templates`, `/job-types` | `template.manage` | Editing a form creates a new version |
+| `/jobs` create, update | `job.create`, `job.edit` | I, Ver |
+| `POST /jobs/:id/transitions` | `job.transition` and the transition's permission | I, Ver |
+| `POST /jobs/:id/reopen` | `job.reopen` | I, Ver; audited |
+| `POST /jobs/:id/assign`, `/unassign` | `job.assign` | I, Ver |
+| `POST /jobs/:id/exceptions`, `/exceptions/resolve` | `exception.raise`, `exception.approve` | I, Ver |
+| `PUT /jobs/:id/form-response` | `execution.edit` | I, Ver |
+| `POST /jobs/:id/attachments`, `POST /attachments/:id/complete` | `execution.edit` | Device-generated ID; server verifies before `stored` |
+| `POST /jobs/:id/extra-work` | `extra_work.request` | I |
+| `POST /extra-work/:id/approve`, `/reject` | `extra_work.approve` | I, Ver (PO-19) |
+| `GET /jobs/:id/events` | `job.view` | Cursor |
+
+### Phase 3: scheduling and workforce
+
+| Method and path | Permission | Flags |
+| --- | --- | --- |
+| `GET /dispatch/board`, `/dispatch/calendar`, `/dispatch/map` | `schedule.view` | Bounded date range |
+| `GET /availability` | `schedule.view` | |
+| `/shifts` create, update, cancel | `schedule.manage` | I |
+| `POST /leave`, `/leave/:id/approve`, `/leave/:id/reject` | `staff.leave.*` | I |
+| `POST /attendance/check-in`, `/check-out` | `staff.attendance.record` | I |
+| `PATCH /attendance/:id` | `staff.attendance.manage` | Audited |
+
+### Phase 4: field sync
+
+| Method and path | Permission | Flags |
+| --- | --- | --- |
+| `POST /devices`, `POST /devices/:id/revoke` | Staff; `device.revoke` | |
+| `GET /sync/bootstrap` | Assigned scope | Assigned jobs, forms and assets only |
+| `GET /sync/changes?cursor=` | Assigned scope | Includes removals after reassignment |
+| `GET /sync/reviews`, `POST /sync/reviews/:id/resolve` | To be decided (G-15) | |
+
+Offline writes use the normal Phase 2 endpoints one at a time. No batch endpoint is proposed. See [OFFLINE_SYNC.md](OFFLINE_SYNC.md).
+
+### Phase 5: customer portal (`/portal/v1`)
+
+| Method and path | Action | Flags |
+| --- | --- | --- |
+| `POST /session` | Exchange a magic link | Public, rate-limited; token in the body, not in logs |
+| `DELETE /session` | Sign out | |
+| `GET /jobs`, `/jobs/:id`, `/jobs/:id/report` | View own | |
+| `GET /extra-work`, `POST /extra-work/:id/approve`, `/reject` | Decide own | I, Ver |
+| `POST /tickets`, `GET /tickets` | Own | I |
+| `GET /quotations`, `POST /quotations/:id/approve`, `/reject` | Decide own | I, Ver; phase depends on PO-20 |
+| `GET /invoices`, `/invoices/:id` | View own | Phase depends on PO-20 |
+| `GET /contracts`, `POST /contracts/:id/renewal-requests` | Own | I; phase depends on PO-20 |
+
+Staff issue and revoke links with `POST /api/v1/customers/:id/portal-links` and `POST /api/v1/portal-links/:id/revoke`. The permission for this is not defined in the architecture and is part of PO-17.
+
+### Phase 6: commercial
+
+| Area | Commands | Flags |
+| --- | --- | --- |
+| Quotations | Create, revise, send, approve, reject | I, Ver |
+| Contracts | Create, update, consume visit (internal) | I |
+| Inventory | Items, locations, issue, use, return, adjust, reserve, release | I; row locking |
+| Procurement | Purchase order, receive goods | I |
+| Invoices | Draft, issue, void, credit note | I; issued invoices are immutable |
+| Payments | Record, refund | I; invoice row locked |
+| SLA | Policies, calendars, escalation rules, instances | I |
+| Tickets | Assign, transition, comment, resolve | I |
+| Reports | KPI queries, `POST /exports` | Export runs in a worker and is audited |
+
+### Phase 7: WhatsApp and AI
+
+| Method and path | Permission | Flags |
+| --- | --- | --- |
+| `GET, POST /webhooks/whatsapp` | Provider signature | Fast acknowledgement, deduplicated by event key |
+| `GET /messages`, `POST /messages` | `message.*` | `dedupe_key` |
+| `GET /ai/suggestions` | `ai.review*` | |
+| `POST /ai/suggestions/:id/accept`, `/reject` | `ai.review*` and the underlying action's permission | I; stale check |
+
+## 4. Uploads
+
+The server must verify size, declared and detected MIME type, ownership, tenant, job access and SHA-256 before an attachment becomes `stored` (§4.3). The architecture does not choose between presigned uploads and streaming through the API, nor set size or type limits (G-24). Proposed: short-lived presigned PUT to a quarantine key, then a `complete` call that verifies and promotes the object.
+
+## 5. Contract tests
+
+- Generated OpenAPI must match the committed snapshot; changes need review.
+- Every operation declares its guard, permission, idempotency need, conflict responses and rate limit.
+- Every documented error response is produced by at least one test.
