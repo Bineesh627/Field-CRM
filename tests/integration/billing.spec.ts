@@ -37,6 +37,19 @@ function addsUp(i: InvoiceDetail): void {
 }
 
 describe('tax calculation and rounding', () => {
+  // UAE and India were chosen as markets; no tax rule of either comes with the product (PO-01).
+  it.each(['AED', 'INR'])('starts a company that uses %s without any rate, and adds no tax by itself', async (currency) => {
+    const company = commercialHelpers(t, await t.createTenant('notax', currency));
+    expect(await company.ok(company.api().get('/api/v1/tax-rates'))).toEqual([]);
+    const customer = await company.customer();
+    const line = { description: 'Work', quantity: '1', unitPrice: '100' };
+    // Leaving the choice out is refused; saying "no tax" is the company's own statement.
+    const silent = await company.keyed('post', '/api/v1/invoices', { customerId: customer.id, lines: [line] });
+    expect(silent.status).toBe(400);
+    const draft = await company.post<InvoiceDetail>('/api/v1/invoices', { customerId: customer.id, lines: [{ ...line, taxRateId: null }] }, 201);
+    expect(draft).toMatchObject({ currency, tax: '0.000', total: '100.000', taxes: [] });
+  });
+
   it('splits a rate into its parts and adds up to the last digit', async () => {
     const parts = await admin.taxRate(`Two parts ${randomUUID().slice(0, 4)}`, '18', [
       { name: 'Part A', ratePercent: '9' }, { name: 'Part B', ratePercent: '9' },

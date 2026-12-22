@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 
 ## Current state
 
@@ -325,7 +325,7 @@ see their contracts in the portal.
 | --- | --- |
 | Lint, typecheck, build | Pass |
 | Unit and app tests | 127 of 127 pass |
-| Integration, security and sync tests | 344 of 344 pass. Run in groups; three tests failed in the first run and pass after the corrections below |
+| Integration, security and sync tests | 358 of 358 pass, with those added by the validation below |
 | Browser journeys (Edge) | 18 of 18 pass; every new screen in both languages, on desktop and tablet |
 | Stock, tax and invoice totals | Reconcile with no difference, in the API tests and in the browser journey |
 | Migrations 001 to 013 | Apply to an empty database, and to one holding companies from migration 006 |
@@ -338,14 +338,40 @@ Found and corrected during this verification:
 - Three tests were unreliable, not the code they test: one searched for digits that a random ID can
   contain, one copied an arbitrary invoice, and one checked all roles within a single time limit.
 
+### Validation before the push (2026-12-23)
+
+**Migration safety.** Migration 012 was run against throwaway databases holding invoices and payments of the
+Phase 5 shape: six kinds, one at a time and all together. It refused each time, and every record, sum,
+column, permission and history entry was the same before and after. The documented way through was run as
+well: the archive was identical to the original, and the upgraded database passed the isolation and grant
+checks. No applied migration was changed.
+
+**Financial integrity.** Reviewed in the code and the database rules:
+
+| Area | Finding |
+| --- | --- |
+| Transactions | Each command, its audit entry and its idempotency key commit together or not at all |
+| Issuing | The invoice is locked; the number is part of the same transaction, so a refusal leaves no gap; the database refuses lines, taxes and totals that do not add up |
+| Payments and overpayment | Worked out under the invoice lock, then checked again by the database. Eight at the same moment took no more than the balance |
+| Credit notes and refunds | Never more than was invoiced, per line and in total, or than was paid. Pieces end on exactly the invoiced amount |
+| Voiding | Only while nothing was paid or credited, enforced twice |
+| Stock | One locked balance per item and place, which cannot go below zero; the ledger and the balances reconcile |
+| Tax | No rate comes with the product, for the UAE, India or anywhere. A line without a tax choice is refused. Nothing in the product claims compliance, and the tax settings now say that rates are not checked |
+
+**Two stock races were found, reproduced by tests and corrected.** Neither could make stock negative or touch
+money. A reservation made at the moment its job ended stayed on the finished job. Stock could arrive at a place
+or for an item at the moment it was being archived.
+
 ### Limits of Phase 6
 
 - **No tax or invoicing compliance.** Rates, rules and required invoice fields for the UAE and India have
   to come from you or an accountant. Until then the invoices are plain commercial documents.
 - **No payment gateway and no public webhook.** Staff record payments. The part that gives each
   provider event one effect is built and tested, but nothing outside can reach it.
-- **Migration 012 expects no invoices or payments yet**, as nothing could create them before. It drops two
-  old columns. By its constraints it should stop if there are any; that case was not tested.
+- **Migration 012 stops if a database already holds invoices**, and changes nothing. The way through is in
+  [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) section 3.5. Old invoices are archived, not converted.
+- Two people who record the same bank transfer as two payments are stopped only by the balance: the
+  reference is not compared.
 - SLA uses the server's time, so work finished offline counts when it arrives. A change of priority keeps
   earlier misses, and a change of working hours does not move clocks that are already running.
 - A payment entered with an earlier date changes the reports of that period.

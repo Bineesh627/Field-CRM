@@ -220,6 +220,72 @@ Whether 016, 017 and part of 019 move into Phase 5 depends on **PO-20**.
 4. Grants match the expected list per role.
 5. Every foreign-key target has its unique key.
 
+### 3.5 Upgrading a database that already holds invoices
+
+**Migration 012 stops if the database holds a single invoice from the Phase 5 table, and changes nothing.**
+Tested in `tests/integration/legacy-invoices.spec.ts` with pending, part paid, paid, void, unissued,
+foreign-currency and three-decimal invoices and their payments, in two companies.
+
+**Why it stops.** The error is `check constraint "invoices_number_check" of relation "invoices" is violated
+by some row`. In Phase 5 every invoice had a number. Since 012 a draft has none, and an existing row
+would become a numbered draft. All pending migrations run in one transaction, so 012 is undone as a
+whole: every record, column, permission and the migration history stay as they were. Until then the old
+version of the application keeps working. Running it again gives the same answer.
+
+**Who is affected.** The application could only read these two tables until Phase 6; its login has no right to
+write them. Only records put in by hand or by an import from elsewhere are affected.
+
+**Why they are not converted automatically.** 012 needs facts that the old table did not have: who issued the
+invoice, both parties as they were then, tax for each line, and who voided it and why. Making them up would
+falsify financial records.
+
+**Procedure.** Never edit 001 to 013 to get past the error.
+
+1. Stop the API and the worker. Take a full backup and check that it can be restored.
+2. Count, **as a superuser**. The migration login sees no rows here because of row-level security, so
+   its count is always 0:
+
+   ```sql
+   SELECT (SELECT count(*) FROM invoices) AS invoices, (SELECT count(*) FROM payments) AS payments;
+   ```
+
+   Two zeros: migrate as usual. Anything else: go on, with the agreement of whoever is responsible for the
+   accounts.
+3. Move the records to an archive, still as a superuser. The block stops by itself, and changes nothing, if
+   the copy is not complete:
+
+   ```sql
+   BEGIN;
+   CREATE SCHEMA legacy_finance;
+   REVOKE ALL ON SCHEMA legacy_finance FROM PUBLIC;
+   CREATE TABLE legacy_finance.invoices AS TABLE public.invoices;
+   CREATE TABLE legacy_finance.payments AS TABLE public.payments;
+   DO $$ BEGIN
+     IF EXISTS (TABLE public.invoices EXCEPT TABLE legacy_finance.invoices)
+       OR EXISTS (TABLE public.payments EXCEPT TABLE legacy_finance.payments)
+       OR (SELECT count(*) FROM public.invoices) <> (SELECT count(*) FROM legacy_finance.invoices)
+       OR (SELECT count(*) FROM public.payments) <> (SELECT count(*) FROM legacy_finance.payments) THEN
+       RAISE EXCEPTION 'the archive is not complete';
+     END IF;
+   END $$;
+   -- New invoices go on after the highest old number.
+   INSERT INTO number_sequences (tenant_id, kind, last)
+     SELECT tenant_id, 'invoice', max(number) FROM legacy_finance.invoices GROUP BY tenant_id
+     ON CONFLICT (tenant_id, kind) DO UPDATE SET last = greatest(number_sequences.last, excluded.last);
+   DELETE FROM public.payments;
+   DELETE FROM public.invoices;
+   COMMIT;
+   ```
+
+   Run it with `psql -v ON_ERROR_STOP=1`.
+4. Run the migrations and `npm run db:check`, then start the new version.
+
+**Afterwards.** The archive keeps every value, and the application cannot read it. The old invoices are therefore
+**not in the app, the portal or the reports**, and money still owed on them has to be followed up from the
+archive. The finance report will show the check "invoice numbers without gaps" as not agreeing, because the
+old numbers are missing from it; that is true and expected. Bringing old invoices into the new tables needs
+a migration of its own, written for the actual records, once the missing facts are supplied.
+
 ## 4. Concurrency-sensitive writes
 
 | Operation | Mechanism | Source |
@@ -229,7 +295,9 @@ Whether 016, 017 and part of 019 move into Phase 5 depends on **PO-20**.
 | Lead conversion | Lock the lead row | §2.3 |
 | Contract visit | Guarded single update plus unique consumption record | §2.7 |
 | Stock use, issue, reserve | Lock the item's balance row at that place, check, append the movement | §2.8, C-17 |
-| Payment and refund | Lock the invoice row, compute settled amount | §2.9 |
+| Reserving or using stock while its job ends | Shared lock on the job before its status is read; ending the job takes the same row, then its reservations | Phase 6 validation |
+| Stock arriving while its item or place is archived | Shared lock on the item and place; archiving takes them exclusively, then checks that they are empty | Phase 6 validation |
+| Invoice number, issue, void, payment, refund, credit note | Lock the invoice row, compute from the records under the lock; triggers check the same limits again | §2.9 |
 | Last tenant admin | Lock one stable row per tenant before counting | §8 |
 | AI approval | Lock the suggestion, compare `target_version` | Rev 3 |
 | Offline retry | Idempotency row inserted in the same transaction | Rev 3, C-18 |

@@ -163,6 +163,7 @@ export class StockService {
     if (hold.status !== 'held') throw new AppError(409, 'ALREADY_DECIDED', 'This has already been decided.');
     const decided = { decided_by: staff.userId, decided_at: new Date(), note: trimmed(dto.note) };
     if (dto.decision === 'accept') {
+      await this.lockJob(tx, hold.job_id);
       const movementId = await this.consume(tx, { tenantId: staff.tenantId, userId: hold.used_by }, {
         itemId: hold.item_id, locationId: hold.location_id, jobId: hold.job_id, qty: hold.qty,
       });
@@ -306,6 +307,7 @@ export class StockService {
   /** Null when the use has to wait: the stock is missing, or the job has moved on meanwhile. */
   private async consumeLate(tx: Tx, staff: Principal, dto: UseStockDto): Promise<string | null> {
     const limited = limitedTo(staff, 'inventory.use');
+    await this.lockJob(tx, dto.jobId);
     const job = await tx.selectFrom('jobs')
       .innerJoin('workflow_statuses as s', (join) => join.onRef('s.tenant_id', '=', 'jobs.tenant_id').onRef('s.id', '=', 'jobs.status_id'))
       .select([
@@ -336,9 +338,19 @@ export class StockService {
     return { held: true, holdId: id };
   }
 
+  /**
+   * Waits for a change to the job that is still under way, and makes the next one wait. Taken
+   * before the status is read and before any reservation is locked: ending a job locks in the same
+   * order, and it could otherwise miss a reservation made at the same moment.
+   */
+  private async lockJob(tx: Tx, id: string): Promise<void> {
+    await tx.selectFrom('jobs').select('id').where('id', '=', id).forKeyShare().execute();
+  }
+
   /** The job must exist, be within reach and still be open. */
   private async requireJob(tx: Tx, staff: Principal, id: string, permission: Permission): Promise<void> {
     const limited = limitedTo(staff, permission);
+    await this.lockJob(tx, id);
     const job = await tx.selectFrom('jobs')
       .innerJoin('workflow_statuses as s', (join) => join.onRef('s.tenant_id', '=', 'jobs.tenant_id').onRef('s.id', '=', 'jobs.status_id'))
       .select('s.category').where('jobs.id', '=', id)

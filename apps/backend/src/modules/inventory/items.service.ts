@@ -114,16 +114,20 @@ export class ItemsService {
     return this.location(tx, id);
   }
 
-  /** An item that may still be bought, moved or sold. */
+  /**
+   * An item that may still be bought, moved or sold. The shared lock makes this wait for somebody
+   * archiving it, and them for this, so stock never arrives where nobody looks any more.
+   */
   async requireItem(tx: Tx, id: string) {
-    const item = await tx.selectFrom('items').select(['id', 'name', 'archived_at']).where('id', '=', id).executeTakeFirst();
+    const item = await tx.selectFrom('items').select(['id', 'name', 'archived_at']).where('id', '=', id).forKeyShare().executeTakeFirst();
     if (!item) throw notFound();
     if (item.archived_at) throw new AppError(409, 'ITEM_ARCHIVED', 'This item is archived.');
     return item;
   }
 
+  /** Locked like the item above. */
   async requireLocation(tx: Tx, id: string) {
-    const location = await tx.selectFrom('stock_locations').selectAll().where('id', '=', id).executeTakeFirst();
+    const location = await tx.selectFrom('stock_locations').selectAll().where('id', '=', id).forKeyShare().executeTakeFirst();
     if (!location) throw notFound();
     if (location.archived_at) throw new AppError(409, 'LOCATION_ARCHIVED', 'This stock location is archived.');
     return location;

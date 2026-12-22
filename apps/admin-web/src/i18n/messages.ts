@@ -422,6 +422,10 @@ export const MESSAGES = {
   'settings.locale': ['Locale', 'الإعدادات المحلية'],
   'settings.preview': ['Preview', 'معاينة'],
   'settings.taxRates': ['Tax rates', 'معدلات الضريبة'],
+  'settings.taxRatesHint': [
+    'Core Field supplies no rates and does not check yours against any country’s tax or invoicing rules. Ask your accountant which rates apply.',
+    'لا يوفّر كور فيلد أي معدلات ضريبية ولا يتحقق من مطابقة معدلاتك لقواعد الضرائب أو الفوترة في أي بلد. اسأل محاسبك عن المعدلات المطبّقة.',
+  ],
   'settings.taxName': ['Tax name', 'اسم الضريبة'],
   'settings.rate': ['Rate %', 'النسبة %'],
   'settings.default': ['Default', 'افتراضي'],

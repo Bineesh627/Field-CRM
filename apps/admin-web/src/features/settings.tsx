@@ -110,6 +110,7 @@ function TaxRates() {
   const setPart = (i: number, changes: object) => setParts(parts.map((p, n) => (n === i ? { ...p, ...changes } : p)));
   return (
     <Card title={t('settings.taxRates')}>
+      <p className="hint">{t('settings.taxRatesHint')}</p>
       <ErrorNote error={write.error} />
       <Loaded query={rates}>
         {(rows) => (

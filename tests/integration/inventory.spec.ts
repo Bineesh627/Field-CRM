@@ -44,7 +44,43 @@ async function stocked(qty: string) {
   return { item, store };
 }
 
+/** Sends a request while another transaction has locked and changed a record but not yet committed. */
+async function during<T>(lock: [string, unknown[]], change: [string, unknown[]], send: () => PromiseLike<T>): Promise<T> {
+  const other = await connect(inject('database').apiUrl);
+  try {
+    await other.query('BEGIN');
+    await other.query(`SELECT set_config('app.tenant_id', $1, true)`, [a.id]);
+    await other.query(...lock);
+    await other.query(...change);
+    const answer = Promise.resolve(send());
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await other.query('COMMIT');
+    return await answer;
+  } finally {
+    await other.end();
+  }
+}
+
 describe('stock movements', () => {
+  it('cannot arrive at a place, or of an item, that is being archived at the same moment', async () => {
+    const { item } = await stocked('1');
+    const place = await admin.store();
+    const unused = await admin.item();
+    const store = await admin.store();
+    for (const [table, id, itemId, locationId, code] of [
+      ['stock_locations', place.id, item.id, place.id, 'LOCATION_ARCHIVED'],
+      ['items', unused.id, unused.id, store.id, 'ITEM_ARCHIVED'],
+    ] as const) {
+      const answer = await during(
+        [`SELECT id FROM ${table} WHERE id = $1 FOR UPDATE`, [id]],
+        [`UPDATE ${table} SET archived_at = now() WHERE id = $1`, [id]],
+        () => admin.keyed('post', '/api/v1/stock/adjust', { itemId, locationId, direction: 'in', qty: '1', note: 'Found' }),
+      );
+      expect([answer.status, answer.body.error?.code]).toEqual([409, code]);
+    }
+    await reconciles();
+  });
+
   it('moves stock from the store to a van, onto a job and back', async () => {
     const { item, store } = await stocked('10');
     const van = await admin.van(worker.id);
@@ -186,6 +222,20 @@ describe('reservations', () => {
     await admin.finish(done.id);
     expect(await admin.level(item.id, store.id)).toMatchObject({ onHand: '9.000', reserved: '0.000' });
     expect((await reserve(item.id, store.id, done.id, '1')).status).toBe(409);
+    await reconciles();
+  });
+
+  it('cannot be made for a job that is being ended at the same moment', async () => {
+    const { item, store } = await stocked('3');
+    const { status } = await admin.setup();
+    const job = await admin.job();
+    const answer = await during(
+      ['SELECT id FROM jobs WHERE id = $1 FOR UPDATE', [job.id]],
+      [`UPDATE jobs SET status_id = $2, cancelled_at = now(), cancellation_reason = 'x' WHERE id = $1`, [job.id, status['cancelled']!.id]],
+      () => reserve(item.id, store.id, job.id, '2'),
+    );
+    expect([answer.status, answer.body.error?.code]).toEqual([409, 'JOB_CANCELLED']);
+    expect(await admin.level(item.id, store.id)).toMatchObject({ reserved: '0.000' });
     await reconciles();
   });
 
