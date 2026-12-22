@@ -35,6 +35,24 @@ export class AuditService {
       .execute();
   }
 
+  /** The common case: a signed-in member of staff changed one record. */
+  byStaff(
+    tx: Tx,
+    staff: { tenantId: string; userId: string },
+    action: string,
+    entity: string,
+    entityId: string,
+    meta: RequestMeta,
+    changes: Record<string, unknown> = {},
+  ): Promise<void> {
+    return this.record(
+      tx,
+      staff.tenantId,
+      { actor: { type: 'user', userId: staff.userId }, action, entity, entityId, changes },
+      meta,
+    );
+  }
+
   /** Newest first. The cursor is the last ID of the previous page. */
   async list(tx: Tx, limit: number, cursor?: string): Promise<Page<AuditEntry>> {
     let query = tx

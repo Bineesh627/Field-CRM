@@ -4,15 +4,15 @@ Last updated: 2026-12-22
 
 ## Current state
 
-**Phase 1 (foundation) is implemented and its tests pass locally. It awaits your approval.** The CI workflow has not run. No Phase 2 module exists.
+**Phase 2 (core operations API) is implemented and its tests pass locally. It awaits your approval.** It is API only: the screens come in Phase 3. The CI workflow has not run.
 
 ## Phases
 
 | Phase | Status |
 | --- | --- |
 | Architecture review and planning | Done |
-| 1. Foundation and security | Implemented, awaiting approval |
-| 2. CRM and field operations API | Not started |
+| 1. Foundation and security | Complete (confirmed by the product owner) |
+| 2. CRM and field operations API | Implemented, awaiting approval |
 | 3. Admin dashboard, dispatch and scheduling | Not started |
 | 4. Field worker app | Not started |
 | 5. Customer portal | Not started |
@@ -21,53 +21,95 @@ Last updated: 2026-12-22
 
 A phase is marked complete only after its exit criteria pass and you approve it.
 
-## What Phase 1 contains
+## What Phase 2 contains
 
-- npm workspaces monorepo, Docker Compose environment, environment validation, CI workflow.
-- Migrations 001 to 006, separate migration and runtime database roles, forced row-level security, tenant-aware foreign keys, `db:check`.
-- NestJS API and worker: signup, staff sign-in with rotating refresh tokens, invitations, password reset, users, roles, role labels, tenant and tax settings, audit log, idempotency, number sequences, AC/HVAC template.
-- React admin app for the above.
+| Module | What it does |
+| --- | --- |
+| `customers` | Customers, contacts, locations, archive, duplicate warning on phone or email |
+| `assets` | Customer equipment with per-company codes |
+| `crm` | Leads, assignment, follow-up, append-only activity timeline, conversion |
+| `imports` | CSV lead and customer import, run by the worker, with a per-row report |
+| `workflows` | Workflows, statuses, allowed transitions, versioned forms, job types, AC/HVAC template |
+| `jobs` | Jobs, transitions, history, exceptions, assignments, form answers, attachments, extra work |
+
+Migrations 007 (customers, assets, leads, imports) and 008 (jobs and everything on them). 008
+also gives companies that already exist their default workflow transitions.
+
+Other changes: a `Storage` service for S3-compatible storage; the development storage
+service now requires credentials; the proxy accepts 11 MB bodies.
+
+## Rules the code enforces
+
+- A lead converts once, in one transaction. A retry with the same key replays the answer.
+- A job status belongs to the workflow of its job type, enforced by foreign keys. Status
+  categories cannot change. Lists filter by category, never by a company's own label.
+- A job moves only along a configured transition, or by an administrator reopening it.
+- One person cannot have overlapping assignments, enforced by an exclusion constraint.
+- Writes to jobs, leads, customers, assets, workflows and extra work carry the version they
+  were based on.
+- A job keeps the form version it was created with.
+- Attachments are stored only after size, type (from the bytes) and SHA-256 match.
 
 ## Verification (2026-12-22, local machine)
 
 | Check | Result |
 | --- | --- |
 | Lint, typecheck, build | Pass |
-| Unit, web, integration and security tests | 103 of 103 pass |
-| Migrations 001 to 006 on a clean PostgreSQL 16 | Pass; database checks pass |
-| `docker compose up --build` | All services start |
-| Browser: signup, email confirmation, sign-in, reload, user invitation, settings, audit log | Pass |
-| HTTP on the running stack: invitation is single-use, dispatcher refused settings, audit log and user creation, spoofed `X-Forwarded-Host` ignored | Pass |
-| `npm audit` | No known vulnerabilities |
+| Unit, web, integration and security tests | 185 of 185 pass |
+| Migrations 001 to 008 on a clean PostgreSQL 16 | Pass; database checks pass |
+| Upgrade of a populated database from 006 to 008 | Pass |
+| Compiled API and worker against a throwaway database | Start; health check answers |
+| Docker images `api` and `web` | Build |
+| Running development stack | **Not updated**: its database is still at migration 006 |
 | CI workflow and secret scan | **Not run**: the repository has no remote |
 
-## Acceptance criteria
+## Test coverage requested for Phase 2
 
-| Criterion | Evidence |
+| Area | Tests |
 | --- | --- |
-| Tenant A cannot read or modify tenant B | `tests/security/database-isolation.spec.ts`, `http-isolation.spec.ts` |
-| Every role matches the RBAC matrix | `apps/backend/src/architecture.spec.ts`, `tests/security/roles-and-routes.spec.ts`. Cells marked `?` are denied |
-| Staff authentication works securely | `tests/security/auth.spec.ts` |
-| A repeated idempotent request has one effect | `tests/integration/idempotency.spec.ts` |
-| Audit events are recorded | `tests/integration/management.spec.ts`, `database-isolation.spec.ts` |
-| Migrations run in order on a clean database | `tests/integration/migrations.spec.ts` |
-| CI does not depend on later-phase tables | Only the Phase 1 tables exist |
+| Lead conversion, duplicate and parallel retries | `tests/integration/crm.spec.ts` |
+| Cross-tenant access | `tests/security/field-isolation.spec.ts`, `database-isolation.spec.ts` |
+| Workflow and status consistency, invalid transitions, stale writes, overlaps | `tests/integration/jobs.spec.ts` |
+| Upload validation | `tests/integration/uploads.spec.ts`, `modules/jobs/execution.spec.ts` |
+| CSV failures and duplicates | `tests/integration/imports.spec.ts`, `modules/imports/csv.spec.ts` |
+| Every role on every route | `tests/security/roles-and-routes.spec.ts` |
 
-## Waiting on the product owner
+## Unresolved business rules
 
-1. Confirm or change the defaults built for PO-02, PO-14, PO-15, PO-16, PO-17 and PO-22 ([ARCHITECTURE_DECISIONS.md](ARCHITECTURE_DECISIONS.md), end).
-2. Confirm the folder names `apps/backend` and `apps/admin-web`.
-3. Later technical proposals: ADR-022 to ADR-024 (Phase 4) and ADR-020 (Phase 6).
-4. Housekeeping: the architecture filename (R-02) and the default branch (R-03; the checkout is on `master`).
+Each has a working behaviour today. Changing one is a change request.
+
+| # | Question | Built as |
+| --- | --- | --- |
+| 1 | Should supervisors and dispatchers move or cancel jobs? (PO-17) | **Only an administrator can cancel.** Only administrators and the assigned field worker or surveyor can move a job |
+| 2 | Is customer approval of extra work needed, before or after staff approval? (PO-19) | Administrator or supervisor only, never the requester (an administrator may, and it is audited). Customer approval waits for Phase 5 |
+| 3 | May a job be completed while extra work is still pending? | Yes |
+| 4 | Should `050 123 4567` and `+971 50 123 4567` count as the same phone? | No: only spaces, punctuation and leading zeros are ignored. Needs a default country per company |
+| 5 | Do reports use the phone's time or the server's for actual start and finish? (PO-33) | Job start and finish use server time. The phone's time is kept on the history event |
+| 6 | Does finishing a job early free the rest of the booked time? | No |
+| 7 | Does a signature stay valid if answers or files change after signing? | Yes. Reopening the job removes it. To be settled with offline sync (Phase 4) |
+| 8 | What may a field worker still see after a job ends? | The job stays visible while assigned; the customer record does not |
+| 9 | May a customer have several portal users? (PO-03) | Several contacts exist; portal users are not built. Decide before Phase 5 |
+| 10 | Can a job need several visits? (PO-04) | No: one visit per job, one or more technicians |
+| 11 | Are uploaded files scanned for malware? (G-24) | No |
 
 ## Known issues
 
-- The worker invitation test timed out once in a combined run and passed in every later run. The cause was not found. The test now empties the outbox first, fails on any job error and waits longer.
-- No customer portal sign-in exists yet. Staff routes reject tokens with another audience or key.
-- The S3-compatible storage service runs but nothing uses it until uploads arrive in Phase 2.
+- Attachments announced but never uploaded stay as `pending` rows. Nothing removes them.
+- Job attachments pass through the API, not presigned storage links.
 - `docs/openapi.json` lists routes and request bodies but no response schemas.
+- The worker invitation test timed out once during Phase 1 and the cause was not found.
+- No customer portal sign-in exists yet. Staff routes reject tokens with another audience or key.
 - `docs/CORE_FIELD_ARCHITECTURE.md` is saved as `CORE_FIELD_ARCHITECTURE.md.md`.
-- `docs/DEVELOPMENT_PLAN.md` and the table in `docs/DATABASE_SCHEMA.md` still show the earlier Phase 1 numbering (001 to 008).
+- `docs/DEVELOPMENT_PLAN.md` and the table in `docs/DATABASE_SCHEMA.md` still show the earlier
+  Phase 1 numbering.
+
+## Waiting on the product owner
+
+1. Approve Phase 2 and answer the unresolved rules above.
+2. Confirm or change the defaults built for PO-02, PO-14, PO-15, PO-16, PO-17 and PO-22 ([ARCHITECTURE_DECISIONS.md](ARCHITECTURE_DECISIONS.md), end).
+3. Confirm the folder names `apps/backend` and `apps/admin-web`.
+4. Later technical proposals: ADR-022 to ADR-024 (Phase 4) and ADR-020 (Phase 6).
+5. Housekeeping: the architecture filename (R-02) and the default branch (R-03; the checkout is on `master`).
 
 ## Log
 
@@ -77,3 +119,5 @@ A phase is marked complete only after its exit criteria pass and you approve it.
 | 2026-12-22 | Phase 1 technical decisions | ADR-011 to ADR-019 and ADR-021 approved and recorded |
 | 2026-12-22 | Phase 2 implementation requested | Not started: no Phase 1 existed to build on |
 | 2026-12-22 | Phase 1 implementation | Built and verified as above |
+| 2026-12-22 | Phase 2 readiness check | No Phase 2 code exists. Lint and typecheck pass; 103 of 103 tests pass. Migrations 007 and 008 are free |
+| 2026-12-22 | Phase 2 implementation | Built with the approved defaults and verified as above |

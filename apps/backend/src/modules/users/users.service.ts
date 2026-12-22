@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { StaffRole, UserSummary } from '@core-field/shared-types';
+import { type Permission, resolvePermissions, type StaffRole, type UserSummary } from '@core-field/shared-types';
 import type { Principal } from '../../kernel/auth/principal.js';
 import { revokeUserSessions } from '../../kernel/auth/sessions.js';
 import type { Tx } from '../../kernel/database/database.js';
@@ -37,6 +37,14 @@ export class UsersService {
     const [user] = await this.list(tx, userId);
     if (!user) throw notFound();
     return user;
+  }
+
+  /** For other modules: an active user of this company whose roles include the permission. */
+  async requireWithPermission(tx: Tx, userId: string, permission: Permission): Promise<void> {
+    const user = await this.get(tx, userId);
+    if (!user.active || !resolvePermissions(user.roles)[permission]) {
+      throw new AppError(409, 'USER_NOT_ELIGIBLE', 'This user cannot be given that work.');
+    }
   }
 
   /** The new user sets their own password through an emailed invitation. */

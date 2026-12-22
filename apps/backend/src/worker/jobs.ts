@@ -3,6 +3,10 @@ import { sql } from 'kysely';
 import { issueAuthToken } from '../kernel/auth/auth-tokens.js';
 import { type Config, webUrl } from '../kernel/config.js';
 import type { Database } from '../kernel/database/database.js';
+import { AuditService } from '../modules/audit/audit.service.js';
+import { LeadRecords } from '../modules/crm/lead-records.js';
+import { CustomersService } from '../modules/customers/customers.service.js';
+import { ImportProcessor } from '../modules/imports/import.processor.js';
 import type { Mailer } from '../modules/notifications/mailer.js';
 import { invitationMail, passwordResetMail } from '../modules/notifications/messages.js';
 
@@ -60,6 +64,22 @@ export async function relayOutbox(db: Database, queue: Pick<Queue, 'add'>): Prom
   return published;
 }
 
+function importProcessor(): ImportProcessor {
+  const audit = new AuditService();
+  return new ImportProcessor(new CustomersService(audit), new LeadRecords(), audit);
+}
+
+/** Called once a job has used up its attempts. */
+export async function abandonOutboxJob(deps: WorkerDeps, job: OutboxJob): Promise<void> {
+  await deps.db.withTenant(job.tenantId, async (tx) => {
+    const event = await tx.selectFrom('outbox').select(['topic', 'payload'])
+      .where('id', '=', job.outboxId).executeTakeFirst();
+    if (event?.topic !== 'import.requested') return;
+    const { importId } = event.payload as { importId: string };
+    await importProcessor().abandon(tx, importId);
+  });
+}
+
 /**
  * Tokens are created here, so no raw token is ever stored in the database or the queue. A
  * retry issues a fresh one and retires the previous one.
@@ -72,6 +92,11 @@ export async function handleOutboxJob(deps: WorkerDeps, job: OutboxJob): Promise
       .where('id', '=', job.outboxId)
       .executeTakeFirst();
     if (!event) return null;
+    if (event.topic === 'import.requested') {
+      const { importId } = event.payload as { importId: string };
+      await importProcessor().run(tx, job.tenantId, importId);
+      return null;
+    }
     const { userId } = event.payload as { userId: string };
     const user = await tx
       .selectFrom('users')

@@ -6,6 +6,9 @@ import type { Schema } from './schema.js';
 
 export type Tx = Transaction<Schema>;
 
+// A date column is a calendar day. Parsing it into a Date would shift it by the server's zone.
+pg.types.setTypeParser(pg.types.builtins.DATE, (value) => value);
+
 @Injectable()
 export class Database implements OnModuleDestroy {
   readonly kysely: Kysely<Schema>;

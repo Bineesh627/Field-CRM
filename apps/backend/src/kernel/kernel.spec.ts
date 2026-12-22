@@ -37,15 +37,22 @@ describe('environment validation', () => {
   });
 
   it('refuses unsafe production settings', () => {
+    const storage = {
+      S3_ENDPOINT: 'https://storage.example',
+      S3_ACCESS_KEY: 'production-access-key',
+      S3_SECRET_KEY: 'production-secret-key',
+    };
+    expect(() => loadConfig({ ...env, NODE_ENV: 'production' })).toThrow(/S3_ENDPOINT/);
     for (const unsafe of [
+      { S3_SECRET_KEY: 'dev-only-storage-secret' },
       { COOKIE_SECURE: 'false' },
       { PUBLIC_SCHEME: 'http' },
       { BASE_DOMAIN: 'localhost' },
       { STAFF_JWT_SECRET: 'change-me'.repeat(5) },
     ]) {
-      expect(() => loadConfig({ ...env, NODE_ENV: 'production', ...unsafe }), JSON.stringify(unsafe)).toThrow();
+      expect(() => loadConfig({ ...env, ...storage, NODE_ENV: 'production', ...unsafe }), JSON.stringify(unsafe)).toThrow();
     }
-    expect(() => loadConfig({ ...env, NODE_ENV: 'production' })).not.toThrow();
+    expect(() => loadConfig({ ...env, ...storage, NODE_ENV: 'production' })).not.toThrow();
   });
 
   it('keeps idempotency keys for at least 30 days', () => {

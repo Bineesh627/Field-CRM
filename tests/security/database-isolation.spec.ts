@@ -30,7 +30,54 @@ async function fillRemainingTables(tenant: TestTenant): Promise<void> {
      VALUES ($1,$2,'password_reset','hash',now() + interval '1 hour')`,
     [tenant.id, tenant.adminId],
   );
+  await fillFieldTables(tenant);
   await api.query('COMMIT');
+}
+
+/** Phase 2 tables. Signup already filled the workflows, forms, job types and transitions. */
+async function fillFieldTables(tenant: TestTenant): Promise<void> {
+  const one = async (sql: string, values: unknown[]) => (await api.query(sql, values)).rows[0].id as string;
+  const t = tenant.id;
+  const customer = await one(`INSERT INTO customers (tenant_id,name) VALUES ($1,'C') RETURNING id`, [t]);
+  await api.query(`INSERT INTO customer_contacts (tenant_id,customer_id,name) VALUES ($1,$2,'P')`, [t, customer]);
+  await api.query(
+    `INSERT INTO customer_locations (tenant_id,customer_id,label,address) VALUES ($1,$2,'Home','Street')`,
+    [t, customer],
+  );
+  await api.query(`INSERT INTO assets (tenant_id,customer_id,code,name) VALUES ($1,$2,'A1','Unit')`, [t, customer]);
+  const lead = await one(`INSERT INTO leads (tenant_id,name) VALUES ($1,'L') RETURNING id`, [t]);
+  await api.query(`INSERT INTO lead_activities (tenant_id,lead_id,activity_type) VALUES ($1,$2,'created')`, [t, lead]);
+  const imported = await one(
+    `INSERT INTO import_jobs (tenant_id,kind,content,total_rows,created_by) VALUES ($1,'leads','name',1,$2) RETURNING id`,
+    [t, tenant.adminId],
+  );
+  await api.query(
+    `INSERT INTO import_row_results (tenant_id,import_id,row_number,outcome,message) VALUES ($1,$2,2,'error','x')`,
+    [t, imported],
+  );
+  const job = await one(
+    `INSERT INTO jobs (tenant_id,number,customer_id,job_type_id,workflow_id,status_id,created_by)
+     SELECT $1, 1, $2, jt.id, jt.workflow_id, s.id, $3 FROM job_types jt
+     JOIN workflow_statuses s ON s.workflow_id = jt.workflow_id AND s.category = 'pending'
+     WHERE jt.name = 'AC service' RETURNING id`,
+    [t, customer, tenant.adminId],
+  );
+  await api.query(
+    `INSERT INTO job_assignments (tenant_id,job_id,user_id,during,assigned_by)
+     VALUES ($1,$2,$3,'[2027-03-01 09:00Z,2027-03-01 10:00Z)',$3)`,
+    [t, job, tenant.adminId],
+  );
+  await api.query(`INSERT INTO job_events (tenant_id,job_id,kind) VALUES ($1,$2,'created')`, [t, job]);
+  await api.query(`INSERT INTO job_form_responses (tenant_id,job_id,answers) VALUES ($1,$2,'{}')`, [t, job]);
+  await api.query(
+    `INSERT INTO attachments (tenant_id,id,job_id,kind,mime_type,size_bytes,storage_key,sha256,captured_at)
+     VALUES ($1,gen_random_uuid(),$2,'before','image/jpeg',1,'k',repeat('a',64),now())`,
+    [t, job],
+  );
+  await api.query(
+    `INSERT INTO extra_work (tenant_id,job_id,description,amount,requested_by) VALUES ($1,$2,'d',1,$3)`,
+    [t, job, tenant.adminId],
+  );
 }
 
 beforeAll(async () => {
@@ -64,7 +111,7 @@ describe('row-level security under the API login', () => {
   });
 
   it('has data for both tenants in every tenant table', async () => {
-    expect(tables.length).toBeGreaterThanOrEqual(14);
+    expect(tables.length).toBeGreaterThanOrEqual(29);
     for (const tenant of [a, b]) {
       await inTenant(api, tenant.id, async () => {
         for (const table of tables) {
@@ -126,7 +173,7 @@ describe('row-level security under the API login', () => {
       for (const table of tables) {
         const columns = await api.query<{ name: string }>(
           `SELECT attname AS name FROM pg_attribute WHERE attrelid = $1::regclass
-           AND attnum > 0 AND NOT attisdropped AND attidentity = ''`,
+           AND attnum > 0 AND NOT attisdropped AND attidentity = '' AND attgenerated = ''`,
           [table],
         );
         const list = columns.rows.map((c) => c.name).join(', ');
@@ -183,6 +230,57 @@ describe('row-level security under the API login', () => {
       ];
       for (const [text, values] of cases) {
         expect(await sqlState(api, text, values), text).toBe(FOREIGN_KEY);
+      }
+    });
+  });
+
+  it('refuses field records that point at another tenant', async () => {
+    const theirs = await inTenant(api, b.id, async () => ({
+      customer: (await api.query('SELECT id FROM customers LIMIT 1')).rows[0].id,
+      job: (await api.query('SELECT id FROM jobs LIMIT 1')).rows[0].id,
+      lead: (await api.query('SELECT id FROM leads LIMIT 1')).rows[0].id,
+    }));
+    await inTenant(api, a.id, async () => {
+      const own = (await api.query('SELECT id FROM jobs LIMIT 1')).rows[0].id;
+      const cases: Array<[string, unknown[]]> = [
+        [`INSERT INTO assets (tenant_id,customer_id,code,name) VALUES ($1,$2,'X','x')`, [a.id, theirs.customer]],
+        [`INSERT INTO customer_contacts (tenant_id,customer_id,name) VALUES ($1,$2,'x')`, [a.id, theirs.customer]],
+        [`INSERT INTO lead_activities (tenant_id,lead_id,activity_type) VALUES ($1,$2,'created')`, [a.id, theirs.lead]],
+        [`INSERT INTO job_events (tenant_id,job_id,kind) VALUES ($1,$2,'created')`, [a.id, theirs.job]],
+        [
+          `INSERT INTO job_assignments (tenant_id,job_id,user_id,during)
+           VALUES ($1,$2,$3,'[2028-01-01 09:00Z,2028-01-01 10:00Z)')`,
+          [a.id, own, b.adminId],
+        ],
+        [
+          `INSERT INTO extra_work (tenant_id,job_id,description,amount,requested_by) VALUES ($1,$2,'d',1,$3)`,
+          [a.id, theirs.job, a.adminId],
+        ],
+      ];
+      for (const [text, values] of cases) {
+        expect(await sqlState(api, text, values), text).toBe(FOREIGN_KEY);
+      }
+    });
+  });
+
+  it('refuses overlapping bookings and edits to history in the database itself', async () => {
+    await inTenant(api, a.id, async () => {
+      const EXCLUSION = '23P01';
+      expect(
+        await sqlState(
+          api,
+          `INSERT INTO job_assignments (tenant_id,job_id,user_id,during)
+           SELECT tenant_id, job_id, user_id, '[2027-03-01 09:30Z,2027-03-01 11:00Z)' FROM job_assignments LIMIT 1`,
+        ),
+      ).toBe(EXCLUSION);
+      for (const statement of [
+        'UPDATE job_events SET kind = kind',
+        'DELETE FROM job_events',
+        'UPDATE lead_activities SET activity_type = activity_type',
+        'DELETE FROM jobs',
+        'DELETE FROM customers',
+      ]) {
+        expect(await sqlState(api, statement), statement).toBe(INSUFFICIENT_PRIVILEGE);
       }
     });
   });

@@ -37,6 +37,12 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run build
+      - name: Start object storage
+        run: |
+          printf '{"identities":[{"name":"app","credentials":[{"accessKey":"core-field-test","secretKey":"test-only-storage-secret"}],"actions":["Admin","Read","Write","List"]}]}' > "$RUNNER_TEMP/s3.json"
+          docker run -d -p 127.0.0.1:58333:8333 -v "$RUNNER_TEMP/s3.json:/etc/s3.json:ro" \
+            chrislusf/seaweedfs:3.97 server -s3 -dir=/data -s3.config=/etc/s3.json
+          timeout 60 sh -c 'until curl -s -o /dev/null http://127.0.0.1:58333/; do sleep 1; done'
       # Each run creates a fresh database and applies migrations 001 onwards.
       - run: npm test
 

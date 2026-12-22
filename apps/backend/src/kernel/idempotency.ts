@@ -1,4 +1,7 @@
 import { Injectable } from '@nestjs/common';
+import { IDEMPOTENCY_HEADER } from '@core-field/validation';
+import type { Response } from 'express';
+import type { AppRequest } from './request.js';
 import { Database, type Tx } from './database/database.js';
 import { AppError } from './errors.js';
 import { sha256 } from './auth/crypto.js';
@@ -36,6 +39,32 @@ export interface IdempotentResult<T> {
 @Injectable()
 export class Idempotency {
   constructor(private readonly db: Database) {}
+
+  /** The usual controller case: the key, caller and body come from the request. */
+  async respond<T>(
+    request: AppRequest,
+    response: Response,
+    status: number,
+    work: (tx: Tx) => Promise<T>,
+  ): Promise<T> {
+    const staff = request.staff!;
+    const header = request.headers[IDEMPOTENCY_HEADER];
+    const result = await this.run(
+      {
+        tenantId: staff.tenantId,
+        principalId: staff.userId,
+        key: typeof header === 'string' ? header : undefined,
+        method: request.method,
+        // The concrete path, so the same key and body on another record is a different request.
+        path: request.path,
+        body: request.body,
+      },
+      async (tx) => ({ status, body: await work(tx) }),
+    );
+    if (result.replayed) response.setHeader('Idempotent-Replay', 'true');
+    response.status(result.status);
+    return result.body;
+  }
 
   /**
    * Stores the key in the same transaction as the change. A concurrent duplicate waits on the

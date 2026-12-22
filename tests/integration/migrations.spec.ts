@@ -25,7 +25,7 @@ afterAll(async () => {
 });
 
 describe('migrations', () => {
-  it('applied 001 to 006 in order on a clean database', async () => {
+  it('applied 001 to 008 in order on a clean database', async () => {
     const { rows } = await owner.query('SELECT name FROM pgmigrations ORDER BY id');
     expect(rows.map((r) => r.name)).toEqual([
       '001_extensions_roles_rls',
@@ -34,6 +34,8 @@ describe('migrations', () => {
       '004_audit_idempotency_numbers',
       '005_provisioning_functions',
       '006_workflows_ac_hvac',
+      '007_customers_leads_assets',
+      '008_jobs_work_orders',
     ]);
   });
 
@@ -44,7 +46,7 @@ describe('migrations', () => {
   it('create no table from a later phase', async () => {
     const { rows } = await owner.query(
       `SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r'
-       AND relname IN ('customers','jobs','invoices','messages','ai_suggestions','portal_links')`,
+       AND relname IN ('contracts','invoices','payments','messages','ai_suggestions','portal_links')`,
     );
     expect(rows).toEqual([]);
   });
@@ -58,6 +60,45 @@ describe('migrations', () => {
 
   it('pass every isolation and grant check', async () => {
     expect(await runAllChecks(owner)).toEqual([]);
+  });
+});
+
+describe('upgrading a populated Phase 1 database', () => {
+  it('gives companies that already exist their workflow transitions', async () => {
+    const { adminUrl, migratorUrl } = inject('database');
+    const name = `cf_upgrade_${Date.now()}`;
+    const urlOf = (base: string) => Object.assign(new URL(base), { pathname: `/${name}` }).toString();
+    const server = await connect(adminUrl);
+    await server.query(`CREATE DATABASE ${name} OWNER cf_migrator`);
+    let db: pg.Client | undefined;
+    try {
+      await migrate(urlOf(migratorUrl), undefined, 6);
+      db = await connect(urlOf(adminUrl));
+      const ids: string[] = [];
+      for (const slug of ['old-a', 'old-b']) {
+        await db.query('BEGIN');
+        const { rows } = await db.query(
+          `INSERT INTO tenants (slug,name,currency,timezone) VALUES ($1,$2,'AED','UTC') RETURNING id`,
+          [slug, slug],
+        );
+        await db.query(`SELECT set_config('app.tenant_id', $1, true)`, [rows[0].id]);
+        await db.query(`SELECT seed_industry_template('ac_hvac')`);
+        await db.query('COMMIT');
+        ids.push(rows[0].id);
+      }
+
+      expect(await migrate(urlOf(migratorUrl))).toHaveLength(2);
+      const { rows } = await db.query(
+        `SELECT tenant_id, count(*)::int AS n FROM workflow_transitions GROUP BY tenant_id`,
+      );
+      // Five forward moves and five ways to cancel for each company.
+      expect(rows.sort((x, y) => ids.indexOf(x.tenant_id) - ids.indexOf(y.tenant_id)))
+        .toEqual(ids.map((id) => ({ tenant_id: id, n: 10 })));
+    } finally {
+      await db?.end();
+      await server.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+      await server.end();
+    }
   });
 });
 

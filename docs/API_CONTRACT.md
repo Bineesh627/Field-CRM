@@ -95,24 +95,41 @@ Rolled-back requests store nothing, so a corrected retry is possible. Stored bod
 
 ### Phase 2: CRM and field operations
 
+All paths start with `/api/v1`. Reads use the area's `view` permission; job configuration can
+be read with `job.view`.
+
 | Method and path | Permission | Flags |
 | --- | --- | --- |
-| `/customers`, `/assets` create, update, archive | `customer.*`, `asset.*` | I |
-| `POST /imports`, `GET /imports/:id` | By target entity | I; runs in a worker (G-16) |
-| `/leads` create, update | `lead.edit` | I |
+| `POST /customers`, `PATCH /customers/:id`, contacts and locations | `customer.edit` | I on create, Ver on update |
+| `POST /customers/:id/archive`, `/restore` | `customer.archive` | Ver |
+| `POST /assets`, `PATCH /assets/:id` | `asset.edit` | I on create, Ver on update |
+| `POST /assets/:id/archive`, `/restore` | `asset.archive` | Ver |
+| `POST /imports/customers`, `GET /imports/customers/:id` | `customer.edit` (not assigned scope to import) | I; `text/csv`; 202, runs in the worker |
+| `POST /imports/leads`, `GET /imports/leads/:id` | `lead.edit` | I; `text/csv`; 202 |
+| `POST /leads`, `PATCH /leads/:id` | `lead.edit` | I on create, Ver on update |
+| `PUT /leads/:id/assignee`, `/follow-up` | `lead.edit` | Ver |
 | `POST /leads/:id/activities` | `lead.edit` | I |
-| `POST /leads/:id/convert` | `lead.convert` | I; one transaction (PO-18) |
-| `/workflows`, `/form-templates`, `/job-types` | `template.manage` | Editing a form creates a new version |
-| `/jobs` create, update | `job.create`, `job.edit` | I, Ver |
+| `POST /leads/:id/convert` | `lead.convert`, plus `job.create` when it creates a job | I, Ver; one transaction |
+| `POST, PUT /workflows`; `POST /form-templates`, `/form-templates/:id/versions`; `POST, PATCH /job-types` | `template.manage` | I on create, Ver on update |
+| `POST /industry-templates/apply` | `template.manage` | 409 if already applied |
+| `POST /jobs`, `PATCH /jobs/:id` | `job.create`, `job.edit` | I, Ver |
 | `POST /jobs/:id/transitions` | `job.transition` and the transition's permission | I, Ver |
 | `POST /jobs/:id/reopen` | `job.reopen` | I, Ver; audited |
 | `POST /jobs/:id/assign`, `/unassign` | `job.assign` | I, Ver |
 | `POST /jobs/:id/exceptions`, `/exceptions/resolve` | `exception.raise`, `exception.approve` | I, Ver |
-| `PUT /jobs/:id/form-response` | `execution.edit` | I, Ver |
-| `POST /jobs/:id/attachments`, `POST /attachments/:id/complete` | `execution.edit` | Device-generated ID; server verifies before `stored` |
-| `POST /jobs/:id/extra-work` | `extra_work.request` | I |
-| `POST /extra-work/:id/approve`, `/reject` | `extra_work.approve` | I, Ver (PO-19) |
+| `GET, PUT /jobs/:id/form-response` | `execution.view`, `execution.edit` | I, Ver |
+| `GET, POST /jobs/:id/attachments` | `execution.view`, `execution.edit` | I; the device generates the ID |
+| `PUT, GET /attachments/:id/content` | `execution.edit`, `execution.view` | Safe to repeat |
+| `GET, POST /jobs/:id/extra-work` | `extra_work.view`, `extra_work.request` | I on create |
+| `POST /extra-work/:id/approve`, `/reject` | `extra_work.approve` | I, Ver |
 | `GET /jobs/:id/events` | `job.view` | Cursor |
+
+Conflict codes added in Phase 2: `DUPLICATE_CUSTOMER`, `LEAD_ALREADY_CONVERTED`, `LEAD_LOST`,
+`VERSION_CONFLICT`, `JOB_VERSION_CONFLICT`, `TRANSITION_NOT_ALLOWED`,
+`TRANSITION_REQUIREMENTS_MISSING`, `JOB_FINISHED`, `JOB_CANCELLED`, `JOB_ON_EXCEPTION`,
+`ASSIGNMENT_OVERLAP`, `ASSIGNMENT_NEEDS_TIME` (400), `ASSET_CUSTOMER_MISMATCH`,
+`STATUS_IN_USE`, `STATUS_CATEGORY_FIXED`, `ATTACHMENT_ID_REUSED`, `SIGNATURE_EXISTS`,
+`UPLOAD_REJECTED` (400), `ALREADY_DECIDED`, `SELF_APPROVAL_FORBIDDEN` (403).
 
 ### Phase 3: scheduling and workforce
 
@@ -176,7 +193,14 @@ Staff issue and revoke links with `POST /api/v1/customers/:id/portal-links` and 
 
 ## 4. Uploads
 
-The server must verify size, declared and detected MIME type, ownership, tenant, job access and SHA-256 before an attachment becomes `stored` (§4.3). The architecture does not choose between presigned uploads and streaming through the API, nor set size or type limits (G-24). Proposed: short-lived presigned PUT to a quarantine key, then a `complete` call that verifies and promotes the object.
+1. `POST /jobs/:id/attachments` declares the ID, kind, MIME type, size and SHA-256. A
+   signature also names the job version the customer saw.
+2. `PUT /attachments/:id/content` sends the bytes. The server checks job access, size, the
+   type read from the bytes and the checksum before writing to storage, then marks the
+   attachment `stored`.
+
+JPEG, PNG, WebP and PDF, at most 10 MB (§4.3 leaves limits open; G-24). Storage keys are built
+by the server and never returned. Files are not scanned for malware.
 
 ## 5. Contract tests
 

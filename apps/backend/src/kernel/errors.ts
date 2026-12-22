@@ -20,6 +20,13 @@ export const forbidden = () => new AppError(403, 'FORBIDDEN', 'You are not allow
 export const notFound = () => new AppError(404, 'NOT_FOUND', 'Not found.');
 export const rateLimited = () =>
   new AppError(429, 'RATE_LIMITED', 'Too many attempts. Try again later.');
+export const invalid = (message: string, details?: Record<string, unknown>) =>
+  new AppError(400, 'VALIDATION_FAILED', message, details);
+/** The caller's copy is out of date. */
+export const versionConflict = (currentVersion: number, code = 'VERSION_CONFLICT') =>
+  new AppError(409, code, 'The record has changed since it was loaded.', {
+    current_version: currentVersion,
+  });
 
 const STATUS_CODES: Record<number, string> = {
   400: 'VALIDATION_FAILED',
@@ -37,6 +44,9 @@ const DATABASE_ERRORS: Record<string, [number, string, string]> = {
   '23514': [400, 'VALIDATION_FAILED', 'A value is not allowed.'],
   '22P02': [400, 'VALIDATION_FAILED', 'A value has the wrong format.'],
   '22003': [400, 'VALIDATION_FAILED', 'A number is out of range.'],
+  '23P01': [409, 'ASSIGNMENT_OVERLAP', 'That person is already booked for this time.'],
+  '40001': [409, 'CONCURRENT_UPDATE', 'The record changed at the same time. Try again.'],
+  '40P01': [409, 'CONCURRENT_UPDATE', 'The record changed at the same time. Try again.'],
 };
 
 @Catch()
@@ -73,6 +83,12 @@ export class ErrorFilter implements ExceptionFilter {
       const status = exception.getStatus();
       const code = STATUS_CODES[status] ?? 'REQUEST_FAILED';
       return { status, code, message: status === 404 ? 'Not found.' : 'The request is not valid.' };
+    }
+    // Body parser failures, such as a payload over the limit.
+    const parser = exception as { type?: unknown; status?: unknown } | null;
+    if (typeof parser?.type === 'string' && typeof parser.status === 'number' && parser.status < 500) {
+      const code = STATUS_CODES[parser.status] ?? 'REQUEST_FAILED';
+      return { status: parser.status, code, message: 'The request is not valid.' };
     }
     const databaseCode = (exception as { code?: unknown } | null)?.code;
     const mapped = typeof databaseCode === 'string' ? DATABASE_ERRORS[databaseCode] : undefined;

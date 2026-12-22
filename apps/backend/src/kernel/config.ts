@@ -28,6 +28,12 @@ const schema = z
     MAIL_FROM: z.string().min(3),
     IDEMPOTENCY_RETENTION_DAYS: integer(30, 365, 30),
     OUTBOX_POLL_MS: integer(100, 60_000, 2000),
+    // Object storage for attachments. Without it, upload routes answer 503.
+    S3_ENDPOINT: z.url({ protocol: /^https?$/ }).optional(),
+    S3_REGION: z.string().min(1).default('us-east-1'),
+    S3_BUCKET: z.string().min(3).default('core-field'),
+    S3_ACCESS_KEY: z.string().min(1).optional(),
+    S3_SECRET_KEY: z.string().min(1).optional(),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== 'production') return;
@@ -37,6 +43,12 @@ const schema = z
     if (env.PUBLIC_SCHEME !== 'https') fail('PUBLIC_SCHEME', 'must be https in production');
     if (env.BASE_DOMAIN === 'localhost') fail('BASE_DOMAIN', 'cannot be localhost in production');
     if (/change[-_]?me/i.test(env.STAFF_JWT_SECRET)) fail('STAFF_JWT_SECRET', 'is a placeholder');
+    for (const name of ['S3_ENDPOINT', 'S3_ACCESS_KEY', 'S3_SECRET_KEY'] as const) {
+      if (!env[name]) fail(name, 'is required in production');
+    }
+    if (/change[-_]?me|dev[-_]only/i.test(env.S3_SECRET_KEY ?? '')) {
+      fail('S3_SECRET_KEY', 'is a placeholder');
+    }
   });
 
 export type Config = z.infer<typeof schema>;

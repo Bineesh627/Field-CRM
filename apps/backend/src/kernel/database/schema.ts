@@ -5,6 +5,11 @@ type CreatedAt = ColumnType<Date, Date | string | undefined, Date | string>;
 /** numeric and bigint arrive as strings so no precision is lost. */
 type Decimal = ColumnType<string, string | number, string | number>;
 type Json = ColumnType<unknown, string, string>;
+type Version = ColumnType<number, number | undefined, never>;
+/** Written by the database from another column. */
+type Computed<T> = ColumnType<T, never, never>;
+/** tstzrange, written as text such as [2026-01-01T09:00:00Z,2026-01-01T10:00:00Z). */
+type Range = ColumnType<string, string, string>;
 
 export interface Schema {
   tenants: {
@@ -110,7 +115,7 @@ export interface Schema {
     created_at: CreatedAt;
     published_at: Timestamp | null;
   };
-  workflows: { id: Generated<string>; tenant_id: string; name: string };
+  workflows: { id: Generated<string>; tenant_id: string; name: string; version: Version };
   workflow_statuses: {
     id: Generated<string>;
     tenant_id: string;
@@ -118,6 +123,7 @@ export interface Schema {
     label: string;
     position: number;
     category: string;
+    active: Generated<boolean>;
   };
   form_templates: {
     id: Generated<string>;
@@ -132,5 +138,218 @@ export interface Schema {
     name: string;
     workflow_id: string;
     form_template_id: string | null;
+    default_minutes: Generated<number>;
+    active: Generated<boolean>;
+    version: Version;
+  };
+  workflow_transitions: {
+    id: Generated<string>;
+    tenant_id: string;
+    workflow_id: string;
+    from_status_id: string;
+    to_status_id: string;
+    permission: string;
+    requires_reason: Generated<boolean>;
+    required_fields: Generated<string[]>;
+    active: Generated<boolean>;
+  };
+  customers: {
+    id: Generated<string>;
+    tenant_id: string;
+    name: string;
+    phone: string | null;
+    phone_normalized: Computed<string | null>;
+    email: string | null;
+    address: string | null;
+    lat: Decimal | null;
+    lng: Decimal | null;
+    notes: string | null;
+    archived_at: Timestamp | null;
+    version: Version;
+    created_by: string | null;
+    created_at: CreatedAt;
+  };
+  customer_contacts: {
+    id: Generated<string>;
+    tenant_id: string;
+    customer_id: string;
+    name: string;
+    title: string | null;
+    phone: string | null;
+    phone_normalized: Computed<string | null>;
+    email: string | null;
+    is_primary: Generated<boolean>;
+    archived_at: Timestamp | null;
+    version: Version;
+    created_at: CreatedAt;
+  };
+  customer_locations: {
+    id: Generated<string>;
+    tenant_id: string;
+    customer_id: string;
+    label: string;
+    address: string;
+    lat: Decimal | null;
+    lng: Decimal | null;
+    is_primary: Generated<boolean>;
+    archived_at: Timestamp | null;
+    version: Version;
+    created_at: CreatedAt;
+  };
+  assets: {
+    id: Generated<string>;
+    tenant_id: string;
+    customer_id: string;
+    location_id: string | null;
+    code: string;
+    name: string;
+    attributes: ColumnType<unknown, string | undefined, string>;
+    installed_on: string | null;
+    archived_at: Timestamp | null;
+    version: Version;
+    created_at: CreatedAt;
+  };
+  leads: {
+    id: Generated<string>;
+    tenant_id: string;
+    name: string;
+    phone: string | null;
+    phone_normalized: Computed<string | null>;
+    email: string | null;
+    service: string | null;
+    notes: string | null;
+    source: string | null;
+    status: Generated<'new' | 'called' | 'follow_up' | 'converted' | 'lost'>;
+    next_follow_up_at: Timestamp | null;
+    assigned_to: string | null;
+    customer_id: string | null;
+    converted_at: Timestamp | null;
+    converted_by: string | null;
+    converted_job_id: string | null;
+    conversion_source: string | null;
+    lost_reason: string | null;
+    version: Version;
+    created_by: string | null;
+    created_at: CreatedAt;
+  };
+  lead_activities: {
+    id: Generated<string>;
+    tenant_id: string;
+    lead_id: string;
+    actor_id: string | null;
+    activity_type: string;
+    details: Json;
+    occurred_at: CreatedAt;
+  };
+  import_jobs: {
+    id: Generated<string>;
+    tenant_id: string;
+    kind: 'leads' | 'customers';
+    status: Generated<'queued' | 'completed' | 'failed'>;
+    content: string | null;
+    total_rows: Generated<number>;
+    created_rows: Generated<number>;
+    duplicate_rows: Generated<number>;
+    failed_rows: Generated<number>;
+    failure: string | null;
+    created_by: string;
+    created_at: CreatedAt;
+    finished_at: Timestamp | null;
+  };
+  import_row_results: {
+    tenant_id: string;
+    import_id: string;
+    row_number: number;
+    outcome: 'duplicate' | 'error';
+    message: string;
+    matched_id: string | null;
+  };
+  jobs: {
+    id: Generated<string>;
+    tenant_id: string;
+    number: Decimal;
+    customer_id: string;
+    location_id: string | null;
+    asset_id: string | null;
+    contract_id: string | null;
+    job_type_id: string;
+    workflow_id: string;
+    status_id: string;
+    form_template_id: string | null;
+    description: string | null;
+    priority: Generated<'low' | 'normal' | 'high' | 'urgent'>;
+    starts_at: Timestamp | null;
+    ends_at: Timestamp | null;
+    exception: 'no_show' | 'on_hold' | 'revisit' | null;
+    exception_reason: string | null;
+    parent_job_id: string | null;
+    actual_started_at: Timestamp | null;
+    actual_completed_at: Timestamp | null;
+    cancelled_at: Timestamp | null;
+    cancellation_reason: string | null;
+    created_by: string | null;
+    updated_by: string | null;
+    version: Version;
+    created_at: CreatedAt;
+  };
+  job_assignments: {
+    id: Generated<string>;
+    tenant_id: string;
+    job_id: string;
+    user_id: string;
+    during: Range;
+    active: Generated<boolean>;
+    assigned_by: string | null;
+    created_at: CreatedAt;
+  };
+  job_events: {
+    id: Generated<string>;
+    tenant_id: string;
+    job_id: string;
+    kind: string;
+    data: Json;
+    actor_id: string | null;
+    occurred_at: CreatedAt;
+    at: CreatedAt;
+  };
+  job_form_responses: {
+    tenant_id: string;
+    job_id: string;
+    answers: Json;
+    version: Version;
+    updated_by: string | null;
+  };
+  attachments: {
+    id: string;
+    tenant_id: string;
+    job_id: string;
+    kind: 'before' | 'after' | 'form' | 'signature';
+    field_key: string | null;
+    mime_type: string;
+    size_bytes: number;
+    storage_key: string;
+    sha256: string;
+    upload_state: Generated<'pending' | 'stored'>;
+    signed_job_version: number | null;
+    superseded_at: Timestamp | null;
+    uploaded_by: string | null;
+    captured_at: Timestamp;
+    received_at: CreatedAt;
+    stored_at: Timestamp | null;
+  };
+  extra_work: {
+    id: Generated<string>;
+    tenant_id: string;
+    job_id: string;
+    description: string;
+    amount: Decimal;
+    status: Generated<'pending' | 'approved' | 'rejected'>;
+    requested_by: string;
+    decided_by: string | null;
+    decided_at: Timestamp | null;
+    decided_via: string | null;
+    decision_note: string | null;
+    version: Version;
+    created_at: CreatedAt;
   };
 }

@@ -14,6 +14,12 @@ const ALLOWED: Record<string, string[]> = {
   users: ['audit'],
   auth: ['audit', 'users'],
   tenants: ['audit', 'notifications'],
+  workflows: ['audit'],
+  customers: ['audit'],
+  assets: ['audit', 'customers'],
+  jobs: ['audit', 'customers', 'assets', 'users', 'workflows'],
+  crm: ['audit', 'users', 'customers', 'jobs'],
+  imports: ['audit', 'customers', 'crm'],
 };
 
 describe('module boundaries', () => {

@@ -5,7 +5,7 @@ import { loadConfig } from './kernel/config.js';
 import { Database } from './kernel/database/database.js';
 import { createLogger } from './kernel/logger.js';
 import { SmtpMailer } from './modules/notifications/mailer.js';
-import { cleanup, handleOutboxJob, type OutboxJob, relayOutbox } from './worker/jobs.js';
+import { abandonOutboxJob, cleanup, handleOutboxJob, type OutboxJob, relayOutbox } from './worker/jobs.js';
 
 async function main(): Promise<void> {
   const config = loadConfig();
@@ -30,6 +30,11 @@ async function main(): Promise<void> {
   );
   worker.on('failed', (job, error) => {
     logger.error({ jobId: job?.id, job: job?.name, error: error.message }, 'job failed');
+    if (job?.name === 'outbox' && job.attemptsMade >= (job.opts.attempts ?? 1)) {
+      void abandonOutboxJob(deps, job.data as OutboxJob).catch((e: unknown) =>
+        logger.error({ jobId: job.id, error: (e as Error).message }, 'could not abandon job'),
+      );
+    }
   });
 
   let relaying: Promise<unknown> | null = null;

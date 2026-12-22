@@ -59,6 +59,10 @@ export async function startApp(overrides: Record<string, string> = {}) {
     STAFF_JWT_SECRET: 'test-only-staff-signing-secret-0123456789',
     SMTP_HOST: 'unused.invalid',
     MAIL_FROM: 'no-reply@cf.test',
+    S3_ENDPOINT: process.env['TEST_S3_ENDPOINT'] ?? 'http://127.0.0.1:58333',
+    S3_BUCKET: 'core-field-test',
+    S3_ACCESS_KEY: 'core-field-test',
+    S3_SECRET_KEY: 'test-only-storage-secret',
     ...overrides,
   };
   const config: Config = loadConfig(env);

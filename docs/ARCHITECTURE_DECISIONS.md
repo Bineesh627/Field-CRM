@@ -214,3 +214,26 @@ These product decisions are still open. Phase 1 could not be built without an an
 | PO-16 | Open self-service signup; the tenant is created only after email verification |
 | PO-17 | Permissions from the approved grid; every `?` is denied; the proposed Revision 4 areas are not seeded |
 | PO-22 | Any SMTP provider; Mailpit in development |
+
+### Defaults approved for Phase 2 (2026-12-22)
+
+| ID | Approved |
+| --- | --- |
+| PO-18 | Leads have a `lost` status. A matching phone or email warns, and the user reuses the customer or creates another. Converting creates the customer; a job is optional |
+| PO-04 | One visit per job, one or more technicians. An assignment has a start and end so overlaps can be refused |
+| PO-19 | An administrator or supervisor approves extra work, never the requester. Customer approval waits for the portal |
+| PO-33 | The device's time and the server's time are both stored |
+| CSV | Duplicates are skipped and reported, never overwritten |
+| G-24 | JPEG, PNG, WebP and PDF up to 10 MB. No malware scanning yet |
+
+### Implementation choices made in Phase 2
+
+- Attachments are streamed through the API and checked before they reach storage, in place of
+  presigned uploads with a quarantine key and a `complete` call.
+- Rescheduling a job moves its assignments with it; clearing the schedule needs them removed.
+- Cancelling uses the `job.edit` permission on the transition, but the transition route also
+  needs `job.transition`. Under PO-17 only an administrator holds both.
+- Reopening a job supersedes its signature.
+- An administrator may approve their own extra work request; the audit log records it.
+- "Assigned" scope means an active assignment on the job. A customer is reachable only
+  through such a job while it is unfinished.

@@ -5,9 +5,10 @@ import { Database } from './database/database.js';
 import { Idempotency } from './idempotency.js';
 import { createLogger, LOGGER } from './logger.js';
 import { RedisService } from './redis.js';
+import { Storage } from './storage.js';
 import { TenantResolver } from './tenant-resolver.js';
 
-const SERVICES = [Database, RedisService, TenantResolver, StaffTokens, Idempotency];
+const SERVICES = [Database, RedisService, TenantResolver, StaffTokens, Idempotency, Storage];
 
 @Global()
 @Module({})

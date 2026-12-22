@@ -50,7 +50,7 @@ Start the services the code depends on, then apply migrations. Fill in the comme
 "outside Docker" variables in `.env` first.
 
 ```powershell
-docker compose up -d postgres redis mailpit
+docker compose up -d postgres redis mailpit storage
 ```
 
 ```powershell
@@ -81,11 +81,12 @@ The admin app is then at http://localhost:5173. In development the API describes
 
 ## Test
 
-The integration and security suites need a disposable PostgreSQL 16 server and Redis. Each
-run drops and recreates its test database.
+The integration and security suites need a disposable PostgreSQL 16 server, Redis and
+S3-compatible storage. Each run drops and recreates its test database. The storage takes
+about half a minute to start.
 
 ```powershell
-docker compose --profile test up -d postgres-test redis
+docker compose --profile test up -d postgres-test storage-test redis
 ```
 
 ```powershell

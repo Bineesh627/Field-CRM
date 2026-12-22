@@ -18,3 +18,8 @@ export const PASSWORD_MAX_LENGTH = 128;
 
 export const CSRF_HEADER = 'x-corefield-csrf';
 export const IDEMPOTENCY_HEADER = 'idempotency-key';
+
+export const ALLOWED_UPLOAD_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] as const;
+export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+export const MAX_CSV_BYTES = 2 * 1024 * 1024;
+export const MAX_CSV_ROWS = 2000;

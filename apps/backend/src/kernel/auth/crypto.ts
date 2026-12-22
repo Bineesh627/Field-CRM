@@ -21,6 +21,6 @@ export function randomToken(): string {
   return randomBytes(32).toString('base64url');
 }
 
-export function sha256(value: string): string {
+export function sha256(value: string | Buffer): string {
   return createHash('sha256').update(value).digest('hex');
 }
