@@ -22,12 +22,17 @@ delivery, and its Arabic wording needs review (rows
 in [ARABIC_REVIEW.csv](ARABIC_REVIEW.csv) starting `portal`; the email text is in `messages.ts` of the
 notifications module).
 
-**Phase 6 (commercial operations): built, pushed and passed CI; awaiting your acceptance.** In the
+**Phase 6 (commercial operations): conditionally accepted** by the product owner on 2026-12-23. The conditions: no
+claim of UAE or Indian tax compliance; no tax invoicing in production until an accountant has approved the tax
+configuration; all financial controls stay; the limitations are recorded. **The product does not enforce the second
+condition yet**, so Phase 6 must not be used in production for tax invoices. In the
 tests, stock, tax and invoice totals reconcile with no difference. It is not merged and not on the
 development database. **Core Field supplies no tax rates or rules and claims no
 tax, accounting or e-invoicing compliance** for the UAE or India. There is no live payment gateway.
 
-**Phase 7 (WhatsApp and AI): built, pushed and passed CI; awaiting your acceptance.** In the tests,
+**Phase 7 (WhatsApp and AI): built and passed CI, but not yet accepted** (decision of 2026-12-23). Six requirements have to
+be met first; they are planned in [PHASE7_COMPLETION_PLAN.md](PHASE7_COMPLETION_PLAN.md), which is approved.
+The decision is in [PHASE6_7_ACCEPTANCE.md](PHASE6_7_ACCEPTANCE.md), section 8. In the tests,
 replayed webhooks have no further effect, no AI proposal changes anything until a permitted person accepts it, and
 every one is in the audit trail. It has only talked to stand-ins: **no real WhatsApp message has been sent and
 the real AI model has not been asked**, as that needs your Meta app and API key. It is not merged.
@@ -42,8 +47,8 @@ the real AI model has not been asked**, as that needs your Meta app and API key.
 | 3. Admin dashboard, dispatch and scheduling | Complete (accepted by the product owner); Arabic review open |
 | 4. Field worker app | In progress: built and tested locally; real phones, Arabic review and acceptance open |
 | 5. Customer portal | Complete (approved by the product owner); Arabic review and real-device checks still open |
-| 6. Commercial operations | In progress: built, passed CI; tax details, payment gateway, Arabic review and acceptance open |
-| 7. WhatsApp and AI | In progress: built, passed CI; trial with Meta and the model, Arabic review and acceptance open |
+| 6. Commercial operations | Conditionally accepted (by the product owner, 2026-12-23); tax configuration and its lock, payment gateway and Arabic review open |
+| 7. WhatsApp and AI | In progress: built, passed CI, **not yet accepted**; opt-in, deletion and retention, Arabic review, trials with Meta and Anthropic, AI limits open |
 
 A phase is marked complete only after its exit criteria pass and you approve it.
 
@@ -542,9 +547,10 @@ Each has a working behaviour today. Changing one is a change request.
 2. Confirm or change the defaults built for PO-02, PO-14, PO-15, PO-16, PO-17 and PO-22 ([ARCHITECTURE_DECISIONS.md](ARCHITECTURE_DECISIONS.md), end).
 3. Confirm the folder names `apps/backend` and `apps/admin-web`.
 4. Confirm ADR-022 to ADR-024 as built in Phase 4.
-   For Phase 6: acceptance, its "To confirm" list, the tax rules, rates and invoice fields for the UAE and
+   For Phase 6 (conditionally accepted): its "To confirm" list, the tax rules, rates and invoice fields for the UAE and
    India, and the choice of a payment gateway.
-   For Phase 7: acceptance, its "To confirm" list, a Meta app and an Anthropic API key for a first real trial.
+   For Phase 7 (not yet accepted): decisions D3 to D9 in [PHASE7_COMPLETION_PLAN.md](PHASE7_COMPLETION_PLAN.md),
+   its "To confirm" list, a Meta app, an Anthropic API key and a native speaker for the Arabic.
 5. Housekeeping: the architecture filename (R-02) and the default branch (R-03; the checkout is on `master`).
 
 ## Log
@@ -581,3 +587,4 @@ Each has a working behaviour today. Changing one is a change request.
 | 2026-12-23 | Phase 7 decisions | Meta Cloud API, Claude plus fixed rules, agreement per company with details removed, bot for customers |
 | 2026-12-23 | Phase 7 WhatsApp and AI | Migrations 014 and 015, webhook, queue, bot, inbox, AI proposals with approval, restricted database login; verified as above. Awaits acceptance |
 | 2026-12-23 | Phase 7 CI | `phase-3` pushed at `1f26e3d`; `verify`, `scan` and `images` passed. Awaits acceptance |
+| 2026-12-23 | Decision on Phases 6 and 7 | Phase 6 conditionally accepted with four conditions. Phase 7 not yet accepted; six requirements recorded and planned. No code changed |

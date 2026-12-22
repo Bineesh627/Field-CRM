@@ -5,10 +5,12 @@
 | Date | 2026-12-23 |
 | Branch | `phase-3`, not merged into `master`, no pull request |
 | Code tested by CI | `1f26e3d`. The commit after it, `901fe71`, changes only `docs/PROGRESS.md` |
-| Phase 6 | **Awaiting your acceptance** |
-| Phase 7 | **Awaiting your acceptance** |
+| Phase 6 | **Conditionally accepted** by the product owner on 2026-12-23 |
+| Phase 7 | **Not yet accepted** |
 
-Only the product owner can mark a phase accepted. Nothing in this report does.
+The decision and its conditions are in section 8. The work that is left for Phase 7 is planned in
+[PHASE7_COMPLETION_PLAN.md](PHASE7_COMPLETION_PLAN.md). Sections 1 to 7 are the report as it was submitted, with corrections
+marked "added after the decision".
 
 ## 1. Summary
 
@@ -18,7 +20,7 @@ speaker's review of the Arabic.
 
 | Phase | Recommendation |
 | --- | --- |
-| 6. Commercial operations | Ready for your decision. Accept it as a tool for commercial documents, **not** as compliant tax invoicing. Real invoices should wait for section 5.1 |
+| 6. Commercial operations | Ready for a decision. Accept it as a tool for commercial documents, **not** as compliant tax invoicing. Real invoices should wait for section 5.1 |
 | 7. WhatsApp and AI | Accept it only after the trial in section 5.2 and 5.3. Until then it has never exchanged a message with Meta or an answer with the model |
 
 ## 2. Implemented features
@@ -38,6 +40,22 @@ speaker's review of the Arabic.
 | Other apps | Parts used offline in the field app; quotations and contracts in the portal |
 
 Not built: assigning customer requests to a person, and comments on them (P6-12).
+
+**Remaining limitations of Phase 6** (added after the decision, as its fourth condition asks):
+
+| Limitation | Effect |
+| --- | --- |
+| No tax compliance for the UAE, India or anywhere | Core Field supplies no rates, rounding rules or required invoice fields, and checks none |
+| **Nothing in the product stops tax invoices yet** | Accounts and administrators of any company can issue an invoice with tax. Until a lock is built, the second condition is kept only by not using Phase 6 in production |
+| No payment gateway or public payment webhook | Staff record payments by hand |
+| Duplicate bank references are not compared | Two people entering the same transfer are stopped only by the balance |
+| No batch or serial numbers; stock is not valued | Purchase costs are recorded, but no stock value or cost of sales is reported |
+| Old invoices are not converted | Migration 012 stops if a database already holds invoices. They are archived by a documented procedure |
+| Backdated payments change earlier reports | There is no closing of periods |
+| SLA uses the server's time | Work finished offline counts when it arrives. Changed working hours do not move clocks that are running |
+| Reminders and SLA warnings by email only; exports with English headings | |
+| Customer requests cannot be assigned or commented on | P6-12 |
+
 
 ### Phase 7: WhatsApp and AI
 
@@ -119,10 +137,12 @@ Needs a Meta app, a test number, an HTTPS address that Meta can reach, and the s
 | STOP and START | Sending stops and starts again |
 | An expired token | The number shows the problem, and messages go out once it is replaced |
 
-**Watch these first.** Meta's documentation confirmed the webhook check, the signature, the delivery reports, the
-template values and people without a visible phone number. It did not show the exact format for confirming a number,
-subscribing to its events, listing templates and the answer to a sent message. Those four are built from general
-knowledge of the interface and are the likeliest to need a correction.
+**Watch these first** (corrected after the decision). This report first listed four formats that Meta's documentation had not
+confirmed. Three are now confirmed and match what was built: reading a number's details, listing templates, and the answer
+to a sent message. Still unconfirmed: subscribing the app to a company's events (`subscribed_apps`).
+
+**A gap was found.** Meta requires a number to be registered with a six-digit PIN before it can send or receive, and to have
+the status "connected". Core Field does neither, and would show an unregistered number as "In use".
 
 ### 5.3 AI
 
@@ -150,6 +170,7 @@ Needs an Anthropic API key and `AI_DB_PASSWORD`. Each request costs money.
 | Duplicate payments | Two people entering the same bank transfer are stopped only by the balance |
 | Payment provider | None, so no online payment and no payment webhook |
 | Storage | Message texts are stored unencrypted in the database, like other notes. WhatsApp tokens are encrypted |
+| Waiting AI requests (added after the decision) | If the queue loses a request, it stays "being prepared" and blocks new requests of that kind for the same record |
 | Outside review | No independent security review has been done. The architecture asks for one before production |
 
 Have a lawyer check the privacy points before real customer data is used.
@@ -170,11 +191,34 @@ texts and no corrections.
 Start with what customers see: the bot, the portal and the emails. Then invoices, tax and refunds, then the text with which
 an administrator agrees to AI (`ai.consent…`).
 
-## 8. Your decision
+## 8. The product owner's decision (2026-12-23)
 
-| Phase | Status | Decided by | Date | Conditions |
-| --- | --- | --- | --- | --- |
-| 6 | Awaiting acceptance | | | |
-| 7 | Awaiting acceptance | | | |
+| Phase | Decision |
+| --- | --- |
+| 6 | **Conditionally accepted** |
+| 7 | **Not yet accepted** |
 
-Until you decide, both phases stay "In progress" in [PROGRESS.md](PROGRESS.md).
+### Phase 6: conditions
+
+Accepted: the commercial operations, including inventory, quotations, contracts, SLA, invoicing, payments, credit
+notes and refunds, subject to these conditions.
+
+| # | Condition | State on 2026-12-23 |
+| --- | --- | --- |
+| 1 | Do not claim UAE or Indian tax compliance | Kept. No document or screen claims it, and the tax settings say that rates are not checked |
+| 2 | Production tax invoicing remains disabled until the relevant accountant-approved tax configuration is completed | **Not enforced by the product yet.** It holds only because Phase 6 is not in production. The lock is step 1 of the plan |
+| 3 | Preserve all existing financial integrity and reconciliation controls | In place and tested. The plan makes the same checks a condition for every later step |
+| 4 | Record the remaining product limitations in this report | Done, in section 2 |
+
+### Phase 7: to be addressed and verified before acceptance
+
+| # | Requirement | State on 2026-12-23 |
+| --- | --- | --- |
+| 1 | WhatsApp opt-in recording, with source and timestamp | Not built. Only opting out is recorded |
+| 2 | Deletion of personal data, and message retention | Not built. Messages are kept without limit |
+| 3 | Arabic review, including bot replies and customer emails | Not started. Those two are not in the review list |
+| 4 | Real Meta integration: registration, webhook subscription, templates, delivery | Not tried. Registration is missing |
+| 5 | Real Anthropic integration, and consent for customer data | Not tried. A company agrees once; a single customer's objection cannot be recorded |
+| 6 | AI usage limits, approval controls and failure handling | Approval is built and tested. Limits and failure handling are partly built |
+
+Phase 7 stays "In progress" in [PROGRESS.md](PROGRESS.md) until the product owner accepts it.
