@@ -47,6 +47,9 @@ export const EXPECTED_API_GRANTS: Record<string, string> = {
   job_form_responses: 'SIU',
   attachments: 'SIU',
   extra_work: 'SIU',
+  staff_shifts: 'SIU',
+  staff_leave: 'SIU',
+  staff_attendance: 'SIU',
   pgmigrations: '',
 };
 

@@ -4,6 +4,7 @@ import { AuditModule } from '../audit/audit.module.js';
 import { CustomersModule } from '../customers/customers.module.js';
 import { UsersModule } from '../users/users.module.js';
 import { WorkflowsModule } from '../workflows/workflows.module.js';
+import { WorkforceModule } from '../workforce/workforce.module.js';
 import { AssignmentsService } from './assignments.service.js';
 import { ExecutionController } from './execution.controller.js';
 import { ExecutionService } from './execution.service.js';
@@ -12,7 +13,7 @@ import { JobsController } from './jobs.controller.js';
 import { JobsService } from './jobs.service.js';
 
 @Module({
-  imports: [AuditModule, CustomersModule, AssetsModule, UsersModule, WorkflowsModule],
+  imports: [AuditModule, CustomersModule, AssetsModule, UsersModule, WorkflowsModule, WorkforceModule],
   controllers: [JobsController, ExecutionController],
   providers: [JobsService, AssignmentsService, ExecutionService, ExtraWorkService],
   exports: [JobsService],

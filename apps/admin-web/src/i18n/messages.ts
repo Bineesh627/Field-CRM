@@ -554,6 +554,22 @@ export const MESSAGES = {
   'permission.report.view.stock': ['See stock reports', 'عرض تقارير المخزون'],
   'permission.report.view.personal': ['See own performance', 'عرض تقرير الأداء الشخصي'],
   'permission.report.export': ['Export reports', 'تصدير التقارير'],
+  'permission.schedule.manage': ['Manage shifts', 'إدارة المناوبات'],
+  'permission.schedule.view': ['See schedules', 'عرض جداول العمل'],
+  'permission.staff.leave.request': ['Request leave', 'طلب إجازة'],
+  'permission.staff.leave.approve': ['Approve leave', 'اعتماد الإجازات'],
+  'permission.staff.attendance.record': ['Record own attendance', 'تسجيل الحضور'],
+  'permission.staff.attendance.manage': ['Correct attendance', 'تصحيح سجلات الحضور'],
+  'action.shift.created': ['Shift added', 'أُضيفت مناوبة'],
+  'action.shift.updated': ['Shift changed', 'تغيرت المناوبة'],
+  'action.leave.requested': ['Leave requested', 'طُلبت إجازة'],
+  'action.leave.approved': ['Leave approved', 'اعتُمدت الإجازة'],
+  'action.leave.rejected': ['Leave rejected', 'رُفضت الإجازة'],
+  'action.leave.cancelled': ['Leave cancelled', 'أُلغيت الإجازة'],
+  'action.attendance.corrected': ['Attendance corrected', 'صُحّح سجل الحضور'],
+  'entity.shift': ['Shift', 'المناوبة'],
+  'entity.leave': ['Leave', 'الإجازة'],
+  'entity.attendance': ['Attendance', 'الحضور'],
 } as const satisfies Record<string, readonly [string, string]>;
 
 export type MessageKey = keyof typeof MESSAGES;

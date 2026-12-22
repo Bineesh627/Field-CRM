@@ -106,7 +106,7 @@ customers, customer name and site; audit log filters; company time zone, locale 
 | Check | Result |
 | --- | --- |
 | Lint, typecheck, build | Pass |
-| Unit, web, integration and security tests | 214 of 214 pass |
+| Unit, web, integration and security tests | 226 of 226 pass |
 | Browser journeys (`npm run test:e2e`, Edge) | 8 of 8 pass |
 | Docker images `api` and `web` | Build |
 | Dependency audit (`npm audit --audit-level=high`) | No vulnerabilities |
@@ -127,8 +127,7 @@ Task numbers are from [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).
 | Task | Still to do |
 | --- | --- |
 | P3-02 | A native speaker reviews the Arabic, using [ARABIC_REVIEW.csv](ARABIC_REVIEW.csv) |
-| P3-03 | Workforce API and migration: shifts, leave, attendance (needs PO-07, PO-32) |
-| P3-04 | Refuse assignment during approved leave, including in parallel |
+| P3-03 | Screens for shifts, leave and attendance (the API is done) |
 | P3-07 | Availability on the dispatch board and calendar, which depends on P3-04 |
 | P3-08 | Base map (PO-34) and advisory route suggestions |
 | P3-10 | The phase gate: cannot pass until the items above are done, then CI and your acceptance |
@@ -146,6 +145,26 @@ Task numbers are from [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).
   starter template, stays as typed.
 - Browser journeys run against `vite preview` with the headers read from the proxy's
   configuration, not against nginx itself. A map tile host would need adding to `img-src`.
+
+## Scheduling rules (decided 2026-12-22)
+
+| Rule | Source |
+| --- | --- |
+| Shifts limit a company day only if a working shift starts on it; a day with none is open | PO-32 |
+| Booking outside a shift, in a break or during approved leave is refused. No override | PO-32 |
+| Leave is not approved over unfinished jobs; they are reassigned first | PO-32 |
+| Dispatchers manage shifts; only administrators and supervisors approve leave | RBAC matrix |
+| One open check-in per person; no location is collected | PO-07 |
+| Leave types are annual, sick, unpaid and other | Product owner |
+
+Choices made while building, for you to confirm:
+
+- Nobody approves their own leave except an administrator, as with extra work.
+- A person may withdraw their own pending request; an approver may also cancel approved leave.
+- Only an administrator may record leave for someone else.
+- A shift or break entered after a booking does not move or refuse it.
+- A check-in can be corrected but not created for someone else.
+- "On call" shifts exist in the database but cannot be entered.
 
 ## Unresolved business rules
 
@@ -168,6 +187,7 @@ Each has a working behaviour today. Changing one is a change request.
 
 ## Known issues
 
+- Reopening a finished job does not check its old booking against leave approved since.
 - The medium and low findings of the Phase 2 audit are still open.
 - Tests and browser journeys use database 15 of the same Redis server as development, and leave
   expiring keys there.
@@ -207,3 +227,4 @@ Each has a working behaviour today. Changing one is a change request.
 | 2026-12-22 | P3-01 Content-Security-Policy | Every screen runs under the proxy policy with no violation, both languages. Policy unchanged |
 | 2026-12-22 | P3-02 names | Audit actions, record types and permissions are translated. Native-speaker review still open. One intermittent security test made exact |
 | 2026-12-22 | P3-09 Dashboard figures | Today, overdue, completed this week, exceptions and follow-ups checked against seeded records |
+| 2026-12-22 | P3-03 Workforce API, P3-04 availability check | Migration 009; bookings and reschedules refuse leave, breaks and off-shift time, also in parallel |

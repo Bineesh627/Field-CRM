@@ -31,6 +31,12 @@ async function fillRemainingTables(tenant: TestTenant): Promise<void> {
     [tenant.id, tenant.adminId],
   );
   await fillFieldTables(tenant);
+  const staff = [tenant.id, tenant.adminId];
+  await api.query(
+    `INSERT INTO staff_shifts (tenant_id,user_id,starts_at,ends_at) VALUES ($1,$2,now(),now() + interval '1 hour')`, staff);
+  await api.query(
+    `INSERT INTO staff_leave (tenant_id,user_id,starts_at,ends_at,leave_type) VALUES ($1,$2,now(),now() + interval '1 day','annual')`, staff);
+  await api.query(`INSERT INTO staff_attendance (tenant_id,user_id,check_in_at,source) VALUES ($1,$2,now(),'web')`, staff);
   await api.query('COMMIT');
 }
 
@@ -111,7 +117,7 @@ describe('row-level security under the API login', () => {
   });
 
   it('has data for both tenants in every tenant table', async () => {
-    expect(tables.length).toBeGreaterThanOrEqual(29);
+    expect(tables.length).toBeGreaterThanOrEqual(32);
     for (const tenant of [a, b]) {
       await inTenant(api, tenant.id, async () => {
         for (const table of tables) {

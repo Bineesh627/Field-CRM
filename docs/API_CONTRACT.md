@@ -151,12 +151,16 @@ below are not built.
 
 | Method and path | Permission | Flags |
 | --- | --- | --- |
-| `GET /dispatch/board`, `/dispatch/calendar`, `/dispatch/map` | `schedule.view` | Bounded date range |
-| `GET /availability` | `schedule.view` | |
-| `/shifts` create, update, cancel | `schedule.manage` | I |
-| `POST /leave`, `/leave/:id/approve`, `/leave/:id/reject` | `staff.leave.*` | I |
-| `POST /attendance/check-in`, `/check-out` | `staff.attendance.record` | I |
-| `PATCH /attendance/:id` | `staff.attendance.manage` | Audited |
+| `GET /availability?from&to` | `schedule.view` | Up to 62 days; own only for field roles |
+| `POST /shifts`, `PATCH /shifts/:id` (cancel with `cancelled`) | `schedule.manage` | I |
+| `GET /leave`, `POST /leave`, `/leave/:id/cancel` | `staff.leave.request` | I; own unless approver |
+| `POST /leave/:id/approve`, `/leave/:id/reject` | `staff.leave.approve` | I; 409 `LEAVE_HAS_BOOKINGS` |
+| `GET /attendance`, `POST /attendance/check-in`, `/check-out` | `staff.attendance.record` | I |
+| `PATCH /attendance/:id` | `staff.attendance.manage` | I; audited |
+
+Assigning and rescheduling answer 409 `ASSIGNEE_ON_LEAVE`, `ASSIGNEE_ON_BREAK` or
+`ASSIGNEE_OFF_SHIFT`. The dispatch board, calendar and map read the job list and
+`/availability`; no separate `/dispatch/*` routes exist.
 
 ### Phase 4: field sync
 

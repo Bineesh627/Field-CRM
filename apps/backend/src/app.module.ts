@@ -16,6 +16,7 @@ import { JobsModule } from './modules/jobs/jobs.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { TenantsModule } from './modules/tenants/tenants.module.js';
 import { UsersModule } from './modules/users/users.module.js';
+import { WorkforceModule } from './modules/workforce/workforce.module.js';
 import { WorkflowsModule } from './modules/workflows/workflows.module.js';
 
 @Module({})
@@ -37,6 +38,7 @@ export class AppModule {
         CrmModule,
         ImportsModule,
         DashboardModule,
+        WorkforceModule,
       ],
       controllers: [HealthController],
       providers: [

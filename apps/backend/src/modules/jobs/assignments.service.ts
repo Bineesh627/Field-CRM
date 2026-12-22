@@ -3,6 +3,7 @@ import type { Principal } from '../../kernel/auth/principal.js';
 import type { Tx } from '../../kernel/database/database.js';
 import { AppError, invalid } from '../../kernel/errors.js';
 import { UsersService } from '../users/users.service.js';
+import { AvailabilityService } from '../workforce/availability.service.js';
 import type { AssignJobDto, UnassignJobDto } from './dto.js';
 import {
   activeAssignments, assertOpen, lockJob, lockPerson, recordEvent, timeRange, touchJob,
@@ -14,6 +15,7 @@ export class AssignmentsService {
   constructor(
     private readonly users: UsersService,
     private readonly jobs: JobsService,
+    private readonly availability: AvailabilityService,
   ) {}
 
   async assign(tx: Tx, staff: Principal, jobId: string, dto: AssignJobDto) {
@@ -34,6 +36,7 @@ export class AssignmentsService {
     if ((await activeAssignments(tx, jobId)).some((a) => a.user_id === dto.userId)) {
       throw new AppError(409, 'ALREADY_ASSIGNED', 'This person is already on the job.');
     }
+    await this.availability.assertFree(tx, staff.tenantId, dto.userId, start, end);
     // The exclusion constraint refuses an overlap, whatever any earlier read saw.
     await tx.insertInto('job_assignments')
       .values({

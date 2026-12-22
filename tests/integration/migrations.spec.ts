@@ -25,7 +25,7 @@ afterAll(async () => {
 });
 
 describe('migrations', () => {
-  it('applied 001 to 008 in order on a clean database', async () => {
+  it('applied 001 to 009 in order on a clean database', async () => {
     const { rows } = await owner.query('SELECT name FROM pgmigrations ORDER BY id');
     expect(rows.map((r) => r.name)).toEqual([
       '001_extensions_roles_rls',
@@ -36,6 +36,7 @@ describe('migrations', () => {
       '006_workflows_ac_hvac',
       '007_customers_leads_assets',
       '008_jobs_work_orders',
+      '009_workforce',
     ]);
   });
 
@@ -87,7 +88,7 @@ describe('upgrading a populated Phase 1 database', () => {
         ids.push(rows[0].id);
       }
 
-      expect(await migrate(urlOf(migratorUrl))).toHaveLength(2);
+      expect(await migrate(urlOf(migratorUrl))).toHaveLength(3);
       const { rows } = await db.query(
         `SELECT tenant_id, count(*)::int AS n FROM workflow_transitions GROUP BY tenant_id`,
       );

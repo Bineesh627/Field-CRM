@@ -352,4 +352,40 @@ export interface Schema {
     version: Version;
     created_at: CreatedAt;
   };
+  staff_shifts: {
+    id: Generated<string>;
+    tenant_id: string;
+    user_id: string;
+    starts_at: Timestamp;
+    ends_at: Timestamp;
+    shift_type: 'working' | 'break' | 'on_call';
+    status: Generated<'planned' | 'confirmed' | 'cancelled'>;
+    created_by: string | null;
+    version: Version;
+    created_at: CreatedAt;
+  };
+  staff_leave: {
+    id: Generated<string>;
+    tenant_id: string;
+    user_id: string;
+    starts_at: Timestamp;
+    ends_at: Timestamp;
+    leave_type: 'annual' | 'sick' | 'unpaid' | 'other';
+    status: Generated<'pending' | 'approved' | 'rejected' | 'cancelled'>;
+    note: string | null;
+    approved_by: string | null;
+    decided_at: Timestamp | null;
+    version: Version;
+    created_at: CreatedAt;
+  };
+  staff_attendance: {
+    id: Generated<string>;
+    tenant_id: string;
+    user_id: string;
+    check_in_at: Timestamp;
+    check_out_at: Timestamp | null;
+    source: 'mobile' | 'web' | 'admin';
+    version: Version;
+    created_at: CreatedAt;
+  };
 }

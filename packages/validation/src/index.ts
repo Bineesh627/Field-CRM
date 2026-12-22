@@ -103,6 +103,13 @@ export const AUDIT_ACTIONS = [
   'job.reopened',
   'extra_work.approved',
   'extra_work.rejected',
+  'shift.created',
+  'shift.updated',
+  'leave.requested',
+  'leave.approved',
+  'leave.rejected',
+  'leave.cancelled',
+  'attendance.corrected',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 export const AUDIT_ENTITIES = [
@@ -119,4 +126,17 @@ export const AUDIT_ENTITIES = [
   'job_type',
   'job',
   'extra_work',
+  'shift',
+  'leave',
+  'attendance',
 ] as const;
+
+/** A shift is time the person works, or a break inside it. */
+export const SHIFT_TYPES = ['working', 'break'] as const;
+export type ShiftType = (typeof SHIFT_TYPES)[number];
+export const LEAVE_TYPES = ['annual', 'sick', 'unpaid', 'other'] as const;
+export type LeaveType = (typeof LEAVE_TYPES)[number];
+export const LEAVE_STATUSES = ['pending', 'approved', 'rejected', 'cancelled'] as const;
+export type LeaveStatus = (typeof LEAVE_STATUSES)[number];
+/** The longest period one availability request may cover. */
+export const MAX_AVAILABILITY_DAYS = 62;

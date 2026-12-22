@@ -1,7 +1,7 @@
 /** What the API returns for the records the web app works with. */
 import type {
   ExceptionKind, ExtraWorkStatus, FieldType, LeadStatus, Priority, RequiredField, StatusCategory,
-  TransitionPermission,
+  TransitionPermission, ShiftType, LeaveType, LeaveStatus,
 } from '@core-field/validation';
 
 export interface Lead {
@@ -241,5 +241,43 @@ export interface DashboardSummary {
   leads?: { followUpsDue: number; byStatus: Partial<Record<LeadStatus, number>> };
   customers?: { active: number };
   assets?: { active: number };
+}
+
+export interface Shift {
+  id: string;
+  userId: string;
+  startsAt: string;
+  endsAt: string;
+  type: ShiftType;
+  cancelled: boolean;
+  version: number;
+}
+
+export interface Leave {
+  id: string;
+  userId: string;
+  startsAt: string;
+  endsAt: string;
+  type: LeaveType;
+  status: LeaveStatus;
+  note: string | null;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  version: number;
+}
+
+export interface Attendance {
+  id: string;
+  userId: string;
+  checkInAt: string;
+  checkOutAt: string | null;
+  source: 'mobile' | 'web' | 'admin';
+  version: number;
+}
+
+/** Who can be booked when. Approved leave carries no type: schedulers do not need the reason. */
+export interface Availability {
+  shifts: Shift[];
+  leave: Array<{ userId: string; startsAt: string; endsAt: string }>;
 }
 

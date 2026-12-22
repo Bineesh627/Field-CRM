@@ -89,6 +89,12 @@ Cells: `all`, `asg` (assigned records), `own` (own records), `-`. A **●** mark
 | `job.assign` ● | all | all | all | - | - | - | - | - |
 | `job.transition` ● | all | ? | ? | - | asg | asg | - | - |
 | `job.reopen` | all | ? | - | - | - | - | - | - |
+| `schedule.manage` ● | all | all | all | - | - | - | - | - |
+| `schedule.view` ● | all | all | all | - | own | own | - | - |
+| `staff.leave.request` | all | own | own | own | own | own | own | own |
+| `staff.leave.approve` ● | all | all | - | - | - | - | - | - |
+| `staff.attendance.record` | all | own | own | own | own | own | own | own |
+| `staff.attendance.manage` ● | all | all | - | - | - | - | - | - |
 | `execution.view` | all | all | all | - | asg | asg | all | - |
 | `execution.edit` | all | - | - | - | asg | asg | - | - |
 | `extra_work.view` | all | all | all | all | asg | asg | all | - |
@@ -135,15 +141,10 @@ Cells: `all`, `asg` (assigned records), `own` (own records), `-`. A **●** mark
 ### Areas added by Revision 4, all proposed
 
 Revision 4 names these permissions but maps no roles to them. Every cell here needs approval.
+The `schedule` and `staff` rows were approved on 2026-12-22 and moved to the catalogue above.
 
 | Permission | TA | SV | DP | SS | FW | SR | AC | SK |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `schedule.manage` ● | all | all | all | - | - | - | - | - |
-| `schedule.view` ● | all | all | all | - | own | own | - | - |
-| `staff.leave.request` | all | own | own | own | own | own | own | own |
-| `staff.leave.approve` ● | all | all | - | - | - | - | - | - |
-| `staff.attendance.record` | all | own | own | own | own | own | own | own |
-| `staff.attendance.manage` ● | all | all | - | - | - | - | - | - |
 | `sla.manage` ● | all | - | - | - | - | - | - | - |
 | `sla.view` ● | all | all | all | - | - | - | - | - |
 | `ticket.view` | all | all | all | all | - | - | - | - |

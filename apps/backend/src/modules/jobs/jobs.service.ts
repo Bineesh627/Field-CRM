@@ -12,6 +12,7 @@ import { trimmed } from '../../kernel/patch.js';
 import type { RequestMeta } from '../../kernel/request.js';
 import { AssetsService } from '../assets/assets.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { AvailabilityService } from '../workforce/availability.service.js';
 import { CustomersService } from '../customers/customers.service.js';
 import { CatalogService } from '../workflows/catalog.service.js';
 import { FINISHED } from '../workflows/form-fields.js';
@@ -45,6 +46,7 @@ export class JobsService {
     private readonly customers: CustomersService,
     private readonly assets: AssetsService,
     private readonly catalog: CatalogService,
+    private readonly availability: AvailabilityService,
   ) {}
 
   async list(tx: Tx, staff: Principal, query: JobQuery): Promise<Page<Job_>> {
@@ -277,6 +279,7 @@ export class JobsService {
       const start = whole ? schedule.start : new Date(a.starts_at.getTime() + shift);
       const end = whole ? schedule.end : new Date(a.ends_at.getTime() + shift);
       await lockPerson(tx, job.tenant_id, a.user_id);
+      await this.availability.assertFree(tx, job.tenant_id, a.user_id, start, end);
       await tx.updateTable('job_assignments').set({ during: timeRange(start, end) }).where('id', '=', a.id).execute();
     }
   }

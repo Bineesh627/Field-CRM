@@ -5,6 +5,7 @@ import type { Principal } from '../../kernel/auth/principal.js';
 import { assignedJobIds, limitedTo } from '../../kernel/auth/scope.js';
 import type { Tx } from '../../kernel/database/database.js';
 import { AppError, notFound, versionConflict } from '../../kernel/errors.js';
+export { lockPerson } from '../../kernel/database/person-lock.js';
 import { FINISHED, type FormField } from '../workflows/form-fields.js';
 
 export type JobEventKind =
@@ -80,14 +81,6 @@ export async function supersedeSignature(tx: Tx, jobId: string): Promise<boolean
     .where('job_id', '=', jobId).where('kind', '=', 'signature').where('superseded_at', 'is', null)
     .returning('id').execute();
   return ended.length > 0;
-}
-
-/**
- * Serialises bookings for one person, so the second of two overlapping requests always gets
- * the overlap error rather than a deadlock.
- */
-export async function lockPerson(tx: Tx, tenantId: string, userId: string): Promise<void> {
-  await sql`select pg_advisory_xact_lock(hashtextextended(${`assign:${tenantId}:${userId}`}, 0))`.execute(tx);
 }
 
 export const timeRange = (start: Date, end: Date) => `[${start.toISOString()},${end.toISOString()})`;

@@ -145,7 +145,7 @@ The architecture permits renumbering when a repository already has applied migra
 | 009 | 007 + 014 | Customers, leads with metadata, activities, assets | 2 | Audit customer key; C-15, C-16 |
 | 010 | 008 + 015 | Jobs, assignments, events, responses, attachments, extra work | 2 | §2.1, §2.2 and §2.4 in the `CREATE`; `contract_id` without its key |
 | 011 | 016 | Transition policies, seeded for existing tenants | 2 | |
-| 012 | 017 | Shifts, leave, attendance | 3 | |
+| 012 | 017 | Shifts, leave, attendance | 3 | Built as `009_workforce.sql` |
 | 013 | 018 | Devices, session link, sync review queue | 4 | G-03, G-15 |
 | 014 | 009 | Portal links and sessions | 5 | |
 | 015 | 020 | Tickets and events | 5 | G-06, G-12 |
