@@ -411,7 +411,7 @@ Condition 2 of the acceptance, built as step 1 of [PHASE7_COMPLETION_PLAN.md](PH
 | Browser journeys | 20 of 20 pass |
 | Books | Payments, credit notes, refunds and voiding work while the lock is closed, and the finance report agrees |
 | Existing controls | Unchanged. Two billing tests now record an approval first; every check in them is kept |
-| CI | Not run yet |
+| CI | Run 51188388114 on `342e84e` **failed**: `scan` and `images` passed, `verify` stopped at one WhatsApp test, so the browser tests did not run. The test took the last message sent to anyone for its own; the lock is not involved. Corrected in the test, not yet run on CI |
 
 ## What Phase 7 contains
 

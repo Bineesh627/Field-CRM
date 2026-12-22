@@ -46,6 +46,11 @@ const talk = async (number: string, f = admin) => (await conversations(f, `&q=${
 const said = async (contactId: string, f = admin) => (await f.ok<Page<Message>>(f.api().get(`/api/v1/messages?contactId=${contactId}&limit=100`))).items;
 const code = (r: { status: number; body: { error?: { code: string } } }) => [r.status, r.body.error?.code];
 const send = (body: object, key?: string) => admin.keyed('post', '/api/v1/messages', body, key);
+/**
+ * What went to one person. Numbers take turns in the order of their random IDs, so "the last message
+ * sent" can be anybody's.
+ */
+const sentTo = (who: string) => meta.sent.filter((r) => r.body['to'] === `+${who}` || r.body['recipient'] === who).map((r) => r.body);
 /** Counts everything a webhook could bring about. */
 const effects = async () => (await db.query(`SELECT (SELECT count(*) FROM messages)::int AS messages, (SELECT count(*) FROM service_tickets)::int AS tickets,
   (SELECT count(*) FROM webhook_events)::int AS events, (SELECT count(*) FROM whatsapp_contacts)::int AS contacts, (SELECT count(*) FROM outbox)::int AS queued,
@@ -158,8 +163,8 @@ describe('the webhook', () => {
     const stranger = (await conversations(admin, '&q=Unusual'))[0]!;
     await admin.ok(send({ contactId: stranger.id, text: 'Hello' }), 201);
     await t.deliverMessages();
-    expect(meta.sent.at(-1)!.body).toMatchObject({ recipient: nameless });
-    expect(meta.sent.at(-1)!.body).not.toHaveProperty('to');
+    expect(sentTo(nameless)).toMatchObject([{ recipient: nameless, text: { body: 'Hello' } }]);
+    expect(sentTo(nameless)[0]).not.toHaveProperty('to');
   });
 });
 
@@ -198,16 +203,15 @@ describe('sending', () => {
   });
 
   it('tries again when Meta is busy, and stops after five times', async () => {
-    const { contact } = await writesFirst();
+    const { contact, number } = await writesFirst();
     meta.next.push(...Array.from({ length: 5 }, () => ({ status: 429, body: { error: { code: 130429, message: 'Rate limit hit' } } })));
     const { id } = (await admin.ok<{ id: string }>(send({ contactId: contact.id, text: 'Try' }), 201));
-    const before = meta.sent.length;
     let now = Date.now();
     await t.deliverMessages(new Date(now));
     await t.deliverMessages(new Date(now + 1000));
-    expect(meta.sent.length - before).toBe(1);
+    expect(sentTo(number).length).toBe(1);
     for (let i = 0; i < 6; i++) await t.deliverMessages(new Date((now += 60 * 60_000)));
-    expect(meta.sent.length - before).toBe(5);
+    expect(sentTo(number).length).toBe(5);
     const failed = (await said(contact.id)).find((m) => m.id === id)!;
     expect(failed).toMatchObject({ status: 'failed', errorCode: 'META_130429', canRetry: true });
 
@@ -215,16 +219,15 @@ describe('sending', () => {
     const answers = await Promise.all([1, 2, 3].map(() => admin.keyed('post', `/api/v1/messages/${id}/retry`, {})));
     expect(answers.map((r) => r.status).sort()).toEqual([201, 409, 409]);
     await t.deliverMessages();
-    expect(meta.sent.length - before).toBe(6);
+    expect(sentTo(number).length).toBe(6);
   });
 
   it('never sends again by itself what may have arrived, but believes Meta’s report about it', async () => {
-    const { contact } = await writesFirst();
+    const { contact, number } = await writesFirst();
     meta.next.push({ hangUp: true });
     const { id } = await admin.ok<{ id: string }>(send({ contactId: contact.id, text: 'Did this arrive?' }), 201);
-    const before = meta.sent.length;
     for (let i = 0; i < 3; i++) await t.deliverMessages(new Date(Date.now() + i * 3_600_000));
-    expect(meta.sent.length - before).toBe(1);
+    expect(sentTo(number).length).toBe(1);
     const row = async () => (await said(contact.id)).find((m) => m.id === id)!;
     expect(await row()).toMatchObject({ status: 'failed', errorCode: 'OUTCOME_UNKNOWN' });
     await arrives(t, statusWebhook(channel.numberId, `wamid.${randomUUID()}`, 'delivered', { ours: id }));
@@ -275,12 +278,13 @@ describe('sending', () => {
     const template = list.find((x) => x.name === 'visit')!;
 
     const customer = await admin.customer({ name: 'Palm Hotel', phone: `+${phone()}` });
+    const number = String(digits);
     expect(code(await send({ customerId: customer.id, text: 'Hello' }))).toEqual([409, 'TEMPLATE_NEEDED']);
     expect((await send({ customerId: customer.id, templateId: template.id, parameters: ['Palm Hotel'] })).status).toBe(400);
     expect(code(await send({ customerId: customer.id, templateId: list[0]!.id }))).toEqual([409, 'TEMPLATE_NOT_USABLE']);
     await admin.ok(send({ customerId: customer.id, templateId: template.id, parameters: ['Palm Hotel', 'Monday'] }), 201);
     await t.deliverMessages();
-    expect(meta.sent.at(-1)!.body).toMatchObject({
+    expect(sentTo(number)[0]).toMatchObject({
       type: 'template',
       template: { name: 'visit', language: { code: 'en' }, components: [{ type: 'body', parameters: [{ type: 'text', text: 'Palm Hotel' }, { type: 'text', text: 'Monday' }] }] },
     });
@@ -296,10 +300,9 @@ describe('sending', () => {
     const { contact, number } = await writesFirst('Hi');
     await admin.ok(send({ contactId: contact.id, text: 'still waiting' }), 201);
     await arrives(t, textWebhook(channel.numberId, number, 'STOP'));
-    const before = meta.sent.length;
     await t.deliverMessages();
     // Only the confirmation goes out.
-    expect(meta.sent.slice(before).map((r) => (r.body['text'] as { body: string }).body)).toEqual([expect.stringContaining('no more messages')]);
+    expect(sentTo(number)).toMatchObject([{ text: { body: expect.stringContaining('no more messages') as string } }]);
     expect((await said(contact.id)).find((m) => m.body === 'still waiting')).toMatchObject({ status: 'failed', errorCode: 'CONTACT_OPTED_OUT' });
     expect(code(await send({ contactId: contact.id, text: 'please' }))).toEqual([409, 'CONTACT_OPTED_OUT']);
     await arrives(t, textWebhook(channel.numberId, number, 'start'));
