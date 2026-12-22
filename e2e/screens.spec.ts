@@ -22,7 +22,36 @@ test.beforeAll(async () => {
   const asset = await admin.post<{ id: string }>('/api/v1/assets', { customerId: customer.id, name: 'Rooftop unit' });
   const types = await admin.get<Array<{ id: string; workflowId: string; formTemplateId: string }>>('/api/v1/job-types');
   const job = await admin.post<{ id: string }>('/api/v1/jobs', { customerId: customer.id, jobTypeId: types[0]!.id, assetId: asset.id });
+  const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  const rate = await admin.post<{ id: string }>('/api/v1/tax-rates', {
+    name: 'Test rate', ratePercent: '10', components: [{ name: 'Part A', ratePercent: '4' }, { name: 'Part B', ratePercent: '6' }],
+  });
+  const line = { description: 'Compressor service', quantity: '1', unitPrice: '100', taxRateId: rate.id };
+  const quotation = await admin.post<{ id: string }>('/api/v1/quotations', { customerId: customer.id, validUntil: day(10), lines: [line] });
+  const invoice = await admin.post<{ id: string; version: number }>('/api/v1/invoices', { customerId: customer.id, dueOn: day(10), lines: [line] });
+  await admin.post(`/api/v1/invoices/${invoice.id}/issue`, { version: invoice.version });
+  const contract = await admin.post<{ id: string }>('/api/v1/contracts', {
+    customerId: customer.id, jobTypeId: types[0]!.id, name: 'Yearly care', startsOn: day(-1), endsOn: day(300), visitsTotal: 4, nextVisitOn: day(3), visitIntervalDays: 90, assetIds: [asset.id],
+  });
+  const store = await admin.post<{ id: string }>('/api/v1/stock-locations', { kind: 'head_office', name: 'Main store' });
+  const item = await admin.post<{ id: string }>('/api/v1/items', { sku: 'CAP-35', name: 'Capacitor', unit: 'piece', minQty: '5', salePrice: '45' });
+  const order = await admin.post<{ id: string; lines: Array<{ id: string }> }>('/api/v1/purchase-orders', {
+    supplier: 'Cool Parts', lines: [{ itemId: item.id, qty: '10', unitCost: '20' }],
+  });
+  await admin.post(`/api/v1/purchase-orders/${order.id}/receipts`, { locationId: store.id, lines: [{ lineId: order.lines[0]!.id, qty: '4' }] });
+  await admin.post('/api/v1/sla/policies', {
+    name: 'Normal jobs', priority: 'normal', responseMinutes: 240, resolutionMinutes: 1440, businessHoursOnly: false,
+    rules: [{ target: 'resolution', thresholdPercent: 80, notifyRole: 'supervisor' }],
+  });
+  const timed = await admin.post<{ id: string }>('/api/v1/jobs', { customerId: customer.id, jobTypeId: types[0]!.id, contractId: contract.id });
+  await admin.post('/api/v1/stock/reservations', { itemId: item.id, locationId: store.id, jobId: timed.id, qty: '1' });
+  await admin.post('/api/v1/stock/use', { itemId: item.id, locationId: store.id, jobId: timed.id, qty: '2' });
+  await admin.post('/api/v1/exports', { kind: 'invoices', from: day(-5), to: day(0) });
   paths = [
+    '/quotations', `/quotations/${quotation.id}`, '/invoices', `/invoices/${invoice.id}`, '/contracts', '/contracts?due=true', `/contracts/${contract.id}`,
+    '/stock', '/stock/levels', '/stock/movements', '/stock/reservations', '/stock/orders', `/stock/orders/${order.id}`, '/stock/holds', '/stock/places',
+    '/sla', '/sla/policies', '/sla/hours', `/jobs/${timed.id}`,
+    '/reports/operations', '/reports/sales', '/reports/finance', '/reports/stock', '/reports/personal', '/reports/exports',
     '/', '/leads', `/leads/${lead.id}`, '/customers', `/customers/${customer.id}`, '/assets', `/assets/${asset.id}`,
     '/jobs', `/jobs/${job.id}`, '/requests', '/dispatch', '/calendar', '/calendar?view=month', '/map', '/team/leave', '/team/shifts', '/team/attendance',
     '/workflows', '/workflows/new', `/workflows/${types[0]!.workflowId}`, '/job-types', '/forms', '/forms/new',
@@ -162,7 +191,7 @@ test('a customer approves extra work from a link, with no password', async ({ pa
   await expect(theirs.locator('html')).toHaveAttribute('dir', 'rtl');
   for (const [item, title] of [
     ['nav.overview', ar('overview.welcome', { name: 'Marina Towers' })], ['nav.history', ar('history.title')],
-    ['nav.invoices', ar('nav.invoices')], ['nav.requests', ar('nav.requests')],
+    ['nav.quotations', ar('nav.quotations')], ['nav.contracts', ar('nav.contracts')], ['nav.invoices', ar('nav.invoices')], ['nav.requests', ar('nav.requests')],
   ] as const) {
     await theirs.getByRole('navigation').getByRole('link', { name: ar(item) }).click();
     await expect(theirs.getByRole('heading', { level: 1, name: title })).toBeVisible();
@@ -186,4 +215,93 @@ test('a customer approves extra work from a link, with no password', async ({ pa
 
   expect(problems).toEqual([]);
   await phone.close();
+});
+
+test('a quotation becomes an invoice, is paid, credited and refunded, and the report agrees', async ({ page, browser }) => {
+  const admin = await workspace.as(workspace.admin.email);
+  const customer = await admin.post<{ id: string }>('/api/v1/customers', { name: 'Creek Hotel' });
+  const link = await admin.post<{ url: string }>(`/api/v1/customers/${customer.id}/portal-links`, { delivery: 'copy' });
+  await signIn(page, workspace, workspace.admin.email);
+  const dialog = page.getByRole('dialog');
+  const facts = (name: string) => page.getByRole('region', { name }).or(page.locator('section').filter({ has: page.getByRole('heading', { name }) })).first();
+
+  // The office writes the offer.
+  await page.goto(`${workspace.url}/customers/${customer.id}`);
+  await page.getByRole('button', { name: t('quotation.new') }).click();
+  await dialog.getByLabel(t('common.description')).fill('Chiller repair');
+  await dialog.getByLabel(t('doc.quantity')).fill('3');
+  await dialog.getByLabel(t('doc.unitPrice')).fill('100');
+  await dialog.getByLabel(t('doc.tax')).selectOption({ label: 'Test rate (10%)' });
+  await dialog.getByLabel(t('quotation.validUntil')).fill(new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10));
+  await dialog.getByRole('button', { name: t('doc.saveDraft') }).click();
+  await expect(page.locator('dl.totals')).toContainText('330.00');
+  await expect(page.locator('dl.totals')).toContainText('Part B');
+  await page.getByRole('button', { name: t('quotation.send') }).click();
+  await expect(page.getByRole('button', { name: t('quotation.revise') })).toBeVisible();
+
+  // The customer reads and accepts it on a phone.
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const theirs = await phone.newPage();
+  await theirs.goto(link.url);
+  await theirs.getByRole('link', { name: /^Quotation \d+$/ }).click();
+  await expect(theirs.locator('dl.totals')).toContainText('330.00');
+  await expectNoSidewaysScroll(theirs);
+  await theirs.getByRole('button', { name: p('extra.approve'), exact: true }).click();
+  await theirs.getByRole('dialog').getByRole('button', { name: p('extra.confirmApprove') }).click();
+  await expect(theirs.getByText(p('quotationStatus.approved'))).toBeVisible();
+
+  // It is billed as approved, given a due date, issued and paid. More than is owed is refused.
+  await page.reload();
+  await page.getByRole('button', { name: t('quotation.makeInvoice') }).click();
+  await expect(page).toHaveURL(/\/invoices\//);
+  await expect(page.locator('dl.totals')).toContainText('330.00');
+  await page.getByRole('button', { name: t('common.edit'), exact: true }).click();
+  await dialog.getByLabel(t('invoice.dueOn')).fill(new Date(Date.now() + 9 * 86_400_000).toISOString().slice(0, 10));
+  await dialog.getByRole('button', { name: t('doc.saveDraft') }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('dl.totals')).toContainText('330.00');
+  await page.getByRole('button', { name: t('invoice.issue') }).click();
+  await dialog.getByRole('button', { name: t('invoice.issue') }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole('button', { name: t('invoice.pay') }).click();
+  await dialog.getByLabel(t('job.amount')).fill('400');
+  await dialog.getByRole('button', { name: t('invoice.recordPayment') }).click();
+  await expect(dialog.getByRole('alert')).toContainText('more than is still owed');
+  await dialog.getByLabel(t('job.amount')).fill('330');
+  await dialog.getByRole('button', { name: t('invoice.recordPayment') }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText(t('invoiceState.paid')).first()).toBeVisible();
+
+  // One of three is taken back, so the customer is owed 110, which is refunded.
+  await page.getByRole('button', { name: t('invoice.credit'), exact: true }).click();
+  await dialog.getByLabel(/Chiller repair/).fill('1');
+  await dialog.getByLabel(t('common.reason')).fill('One unit was not needed');
+  await dialog.getByRole('button', { name: t('invoice.issueCredit') }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText(t('invoice.owesCustomer'))).toBeVisible();
+  await page.getByRole('button', { name: t('invoice.refund') }).click();
+  await dialog.getByLabel(t('job.amount')).fill('110');
+  await dialog.getByLabel(t('common.reason')).fill('Credit note');
+  await dialog.getByRole('button', { name: t('invoice.recordRefund') }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText(t('invoice.owesCustomer'))).toHaveCount(0);
+  await expect(facts(t('invoice.creditNotes'))).toContainText('110.00');
+
+  await theirs.getByRole('link', { name: p('nav.invoices') }).click();
+  await theirs.getByRole('link', { name: /^Invoice \d+$/ }).click();
+  await expect(theirs.getByRole('region', { name: p('invoice.creditNotes') })).toContainText('110.00');
+  await expect(theirs.getByRole('region', { name: p('invoice.refunds') })).toContainText('110.00');
+  await expectNoSidewaysScroll(theirs);
+  await phone.close();
+
+  await page.goto(`${workspace.url}/reports/finance`);
+  await expect(page.getByText(t('report.balanced'), { exact: true })).toBeVisible();
+  await page.goto(`${workspace.url}/reports/stock`);
+  await expect(page.getByText(t('report.balanced'), { exact: true })).toBeVisible();
+
+  // A due visit becomes a job with one click, and then is no longer due.
+  await page.goto(`${workspace.url}/contracts`);
+  await page.getByRole('link', { name: /Yearly care/ }).click();
+  await page.getByRole('button', { name: new RegExp(t('contract.createVisit')) }).click();
+  await expect(page).toHaveURL(/\/jobs\//);
 });

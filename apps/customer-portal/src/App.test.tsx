@@ -1,4 +1,4 @@
-import type { PortalExtraWork, PortalMe } from '@core-field/shared-types';
+import type { PortalExtraWork, PortalInvoiceDetail, PortalMe, PortalQuotationDetail } from '@core-field/shared-types';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openPortal } from './api.js';
@@ -84,6 +84,51 @@ describe('customer portal', () => {
     expect(approval.headers['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/);
     // The browser never says who it is: the server knows from the session.
     expect(JSON.stringify(sent)).not.toMatch(/customerId|tenantId|customer_id|tenant_id/);
+  });
+
+  const line = {
+    description: 'Compressor', quantity: '2.000', unitPrice: '100.000', discountAmount: '0.000', taxName: 'Rate A', net: '200.000', tax: '10.000', gross: '210.000',
+  };
+
+  it('shows the lines of a quotation and approves the revision that was read', async () => {
+    const quotation: PortalQuotationDetail = {
+      id: 'q1', number: '12', revision: 2, jobId: null, status: 'sent', expired: false, currency: 'AED', total: '210.000', validUntil: '2027-02-01',
+      sentAt: '2027-01-01T00:00:00.000Z', decidedAt: null, decidedByYou: false, canDecide: true, version: 5,
+      subtotal: '200.000', tax: '10.000', roundingAdjustment: '0.000', priceIncludesTax: false, notes: null, lines: [line],
+    };
+    serve({
+      ...signedIn, 'GET /quotations': () => [200, { items: [quotation], nextCursor: null }], 'GET /quotations/q1': () => [200, quotation],
+      'POST /quotations/q1/approve': () => [200, {}],
+    });
+    open('/portal/#token=secret-link-token-123456');
+    fireEvent.click(await screen.findByRole('link', { name: 'Quotation 12' }));
+    expect((await screen.findByRole('region', { name: 'Items' })).textContent).toContain('210.00');
+    fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    const dialog = screen.getByRole('dialog', { name: 'Approve this quotation?' });
+    expect(dialog.textContent).toContain('210.00');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Yes, approve' }));
+    await waitFor(() => expect(sent.find((s) => s.path.endsWith('/quotations/q1/approve'))?.body).toEqual({ version: 5 }));
+    expect(JSON.stringify(sent)).not.toMatch(/customerId|tenantId/);
+  });
+
+  it('shows an invoice with each tax, its credit notes and refunds', async () => {
+    const invoice: PortalInvoiceDetail = {
+      id: 'v1', number: '31', jobId: null, currency: 'AED', total: '236.000', paid: '100.000', refunded: '20.000', credited: '36.000', balance: '120.000',
+      state: 'part_paid', dueOn: '2027-02-01', issuedAt: '2027-01-01T00:00:00.000Z', seller: { name: 'Acme Cooling', details: 'Reg. 1' },
+      buyer: { name: 'Amira', details: null }, notes: null, lines: [line], subtotal: '200.000', tax: '36.000', roundingAdjustment: '0.000', priceIncludesTax: false,
+      taxes: [{ name: 'Part one', ratePercent: '9.0000', amount: '18.000' }, { name: 'Part two', ratePercent: '9.0000', amount: '18.000' }],
+      payments: [{ amount: '100.000', method: 'bank_transfer', paidAt: '2027-01-02T00:00:00.000Z' }],
+      refunds: [{ amount: '20.000', method: 'cash', refundedAt: '2027-01-03T00:00:00.000Z' }],
+      creditNotes: [{ number: '4', total: '36.000', issuedAt: '2027-01-03T00:00:00.000Z' }],
+    };
+    serve({ ...signedIn, 'GET /invoices/v1': () => [200, invoice] });
+    open('/portal/invoices/v1');
+    const items = await screen.findByRole('region', { name: 'Items' });
+    expect(items.textContent).toMatch(/Part one 9%.*18\.00.*Part two 9%.*18\.00.*Total.*236\.00/);
+    expect(screen.getByRole('region', { name: 'Credit notes' }).textContent).toContain('36.00');
+    expect(screen.getByRole('region', { name: 'Refunds' }).textContent).toContain('20.00');
+    expect(screen.getByText('Bank transfer', { exact: false })).toBeTruthy();
+    expect(screen.getByText('Reg. 1')).toBeTruthy();
   });
 
   it('says so when the link no longer works', async () => {

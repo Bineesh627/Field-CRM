@@ -100,6 +100,23 @@ The architecture defines 52 tables. "Phase" is when the table is first needed.
 | `sla_policies`, `job_sla_instances`, `sla_escalation_rules` | SLA (§5.1) | 6 | Calendars, pauses, snapshot and sent-escalation log missing (G-11) |
 | `messages` | Message log | 6 | Phone is mandatory, so it cannot hold email (C-14) |
 
+> **Phase 6 as built (2026-12-22):** two migrations. The architecture calls the group 010 and 011; those
+> numbers were already used by applied migrations, so §9.1's renumbering applies.
+>
+> - `012_commercial.sql`: `tax_rate_components`, `items`, `stock_locations`, `stock_balances`,
+>   `purchase_orders` and lines, `goods_receipts` and lines, `stock_reservations`, `stock_movements`,
+>   `stock_use_holds`, `contracts`, `contract_assets`, `contract_visits`, `quotations`,
+>   `quotation_revisions`, `quotation_lines`, `invoice_lines`, `invoice_line_taxes`, `credit_notes` and
+>   lines, `refunds`, `payment_events`; `invoices` and `payments` of 011 are extended.
+> - `013_sla_reminders_exports.sql`: `sla_policies`, `business_hours`, `holidays`,
+>   `sla_escalation_rules`, `job_sla_instances`, `sla_escalations`, `payment_reminder_rules`,
+>   `invoice_reminders`, `export_jobs`.
+>
+> `stock_movements` cannot be updated or deleted. `stock_balances` is written only by triggers and has a
+> check that it never goes below zero; the movements stay the authority. Issued invoices, sent quotation
+> revisions, payments, refunds and credit notes cannot be changed. The database itself refuses an
+> invoice whose lines, taxes and rounding do not add up. There is no `messages` table yet (C-14).
+
 ### WhatsApp and AI
 
 | Table | Purpose | Phase | Must change before migration |
@@ -211,7 +228,7 @@ Whether 016, 017 and part of 019 move into Phase 5 depends on **PO-20**.
 | Document number | Row lock on `number_sequences` in the same transaction | Rev 3 |
 | Lead conversion | Lock the lead row | §2.3 |
 | Contract visit | Guarded single update plus unique consumption record | §2.7 |
-| Stock use, issue, reserve | Lock the item/location key, sum, check, append | §2.8, C-17 |
+| Stock use, issue, reserve | Lock the item's balance row at that place, check, append the movement | §2.8, C-17 |
 | Payment and refund | Lock the invoice row, compute settled amount | §2.9 |
 | Last tenant admin | Lock one stable row per tenant before counting | §8 |
 | AI approval | Lock the suggestion, compare `target_version` | Rev 3 |

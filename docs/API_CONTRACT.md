@@ -208,10 +208,11 @@ takes a customer or company ID. A record of another customer answers 404.
 | `POST /jobs/:id/feedback` | Rate a finished job, once | I |
 | `GET /extra-work`, `POST /extra-work/:id/approve`, `/reject` | Decide own | I, Ver |
 | `GET /invoices`, `/invoices/:id` | Issued invoices | |
+| `GET /quotations`, `/quotations/:id` | Sent quotations, the current revision only | |
+| `POST /quotations/:id/approve`, `/reject` | Decide own | I, Ver |
+| `GET /contracts` | Own contracts and visits used | |
 | `GET /assets` | Own equipment | |
 | `GET /requests`, `POST /requests` | Service and renewal requests | I |
-
-Quotations and contracts wait for Phase 6 (PO-20).
 
 Staff routes (`/api/v1`, staff guard):
 
@@ -223,19 +224,47 @@ Staff routes (`/api/v1`, staff guard):
 
 Issuing a link takes no idempotency key: replaying would mean storing the link's token.
 
-### Phase 6: commercial
+### Phase 6: commercial (as built)
 
-| Area | Commands | Flags |
+Amounts and quantities are strings with up to three decimals, never floating-point numbers. All writes
+need an `Idempotency-Key`, except the two `PUT`s. Flag Ver needs the version that was read.
+
+| Method and path (`/api/v1`) | Permission | Flags |
 | --- | --- | --- |
-| Quotations | Create, revise, send, approve, reject | I, Ver |
-| Contracts | Create, update, consume visit (internal) | I |
-| Inventory | Items, locations, issue, use, return, adjust, reserve, release | I; row locking |
-| Procurement | Purchase order, receive goods | I |
-| Invoices | Draft, issue, void, credit note | I; issued invoices are immutable |
-| Payments | Record, refund | I; invoice row locked |
-| SLA | Policies, calendars, escalation rules, instances | I |
-| Tickets | Assign, transition, comment, resolve | I |
-| Reports | KPI queries, `POST /exports` | Export runs in a worker and is audited |
+| `GET /quotations`, `/:id`; `POST /quotations`; `PATCH /:id`; `POST /:id/send`, `/revise` | `quotation.view`; writing drafts `quotation.draft`; sending and revising `quotation.edit` | Ver |
+| `POST /quotations/:id/approve`, `/reject` | `quotation.approve`; never one's own, except an administrator | Ver |
+| `GET /invoices`, `/:id`; `POST /invoices`; `PATCH /:id`; `POST /:id/discard` | `invoice.view`, `invoice.edit` | Ver; drafts only |
+| `POST /invoices/:id/issue`, `/void` | `invoice.issue`, `invoice.void` | Ver; the number is given at issue |
+| `POST /invoices/:id/payments`, `/reminders` | `payment.record` | The invoice is locked |
+| `POST /invoices/:id/credit-notes`, `/refunds` | `payment.refund` | The invoice is locked |
+| `GET`, `PUT /payment-reminder-rules` | `settings.manage` | |
+| `GET /contracts`, `/:id`; `POST`, `PATCH`, `POST /:id/cancel` | `contract.view`, `contract.edit` | Ver. `?dueBy=` lists visits to plan; `?usable=true` those a job can use |
+| `GET /items`, `/:id`; `POST`, `PATCH`, `/archive`, `/restore` | `inventory.view`, `inventory.edit` | Ver |
+| `GET`, `POST`, `PATCH /stock-locations` | `inventory.view`, `inventory.edit` | Ver |
+| `GET /stock/levels`, `/stock/movements` | `inventory.view` | |
+| `POST /stock/issue`, `/use`, `/return`, `/adjust` | `inventory.edit`, `.use`, `.return`, `.adjust` | The balance is locked |
+| `GET`, `POST /stock/reservations`; `POST /:id/release` | `inventory.reserve` | The balance is locked |
+| `GET /stock/holds`; `POST /:id/resolve` | `inventory.edit` | Offline use the books could not cover |
+| `GET /purchase-orders`, `/:id`; `POST`; `/cancel`, `/receipts` | `purchase_order.manage` | |
+| `GET /sla/jobs`, `/sla/jobs/:id`, `/sla/policies`, `/sla/calendar` | `sla.view` | |
+| `POST`, `PATCH /sla/policies`; `PUT /sla/calendar` | `sla.manage` | |
+| `GET /reports/operations`, `/personal`, `/sales`, `/finance`, `/stock` | `report.view.*` | `?from=&to=` in the company's days |
+| `GET`, `POST /exports`; `GET /exports/:id/file` | `report.export`, and the permission for the data itself | Written by the worker; audited |
+
+- `POST /stock/use` from a phone carries `offlineId`. That ID becomes the movement's, so a repeat has no
+  second effect. If the stock is missing or the job was cancelled, the answer is `{ "held": true }`.
+- Every metric in a report has a `key`. What each key means is on the report screens (`metricHelp.*` in
+  the admin app's messages). Finance and stock reports carry `reconciliation`: each check, how many
+  records it compared and how many differ.
+- Error codes (409 unless said): `INSUFFICIENT_STOCK`, `STOCK_REMAINS`, `MORE_THAN_ORDERED`,
+  `PURCHASE_ORDER_CLOSED`, `RESERVATION_ENDED`, `ITEM_ARCHIVED`, `LOCATION_ARCHIVED`,
+  `CONTRACT_NOT_USABLE`, `VISITS_ALREADY_USED`, `QUOTATION_NOT_DRAFT`, `QUOTATION_NOT_SENT`,
+  `QUOTATION_NOT_REVISABLE`, `QUOTATION_NOT_APPROVED`, `QUOTATION_EXPIRED`, `QUOTATION_INVOICED`,
+  `INVOICE_NOT_DRAFT`, `INVOICE_NOT_ISSUED`, `INVOICE_SETTLED`, `DOCUMENT_FIXED`, `TOTALS_DO_NOT_ADD_UP`,
+  `PAYMENT_EXCEEDS_BALANCE`, `CREDIT_EXCEEDS_INVOICE`, `REFUND_EXCEEDS_PAYMENT`, `NOTHING_OWED`,
+  `TAX_RATE_NOT_ACTIVE`, `TAX_RATE_HAS_PARTS`, `POLICY_EXISTS`, `WORKING_HOURS_NEEDED`,
+  `EXPORT_NOT_READY`, `EXPORT_EXPIRED` (410).
+- Not built: a payment gateway and its webhook, and ticket assignment and comments (P6-12).
 
 ### Phase 7: WhatsApp and AI
 

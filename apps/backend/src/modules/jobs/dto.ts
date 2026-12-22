@@ -22,6 +22,8 @@ export class CreateJobDto {
   @Instant({ optional: true }) endsAt?: string;
   /** The job this one revisits. */
   @Uuid({ optional: true }) parentJobId?: string;
+  /** The service contract this visit belongs to. */
+  @Uuid({ optional: true }) contractId?: string;
 }
 
 export class UpdateJobDto {
@@ -31,6 +33,7 @@ export class UpdateJobDto {
   @Uuid({ optional: true }) jobTypeId?: string;
   @Uuid({ optional: true, nullable: true }) locationId?: string | null;
   @Uuid({ optional: true, nullable: true }) assetId?: string | null;
+  @Uuid({ optional: true, nullable: true }) contractId?: string | null;
   @Instant({ optional: true, nullable: true }) startsAt?: string | null;
   @Instant({ optional: true, nullable: true }) endsAt?: string | null;
 }

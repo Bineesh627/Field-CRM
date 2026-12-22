@@ -5,11 +5,20 @@ import { randomToken, sha256 } from '../kernel/auth/crypto.js';
 import { type Config, portalUrl, webUrl } from '../kernel/config.js';
 import type { Database, Tx } from '../kernel/database/database.js';
 import { AuditService } from '../modules/audit/audit.service.js';
+import { InvoicesService } from '../modules/billing/invoices.service.js';
+import { PricingService } from '../modules/billing/pricing.service.js';
+import { RemindersService } from '../modules/billing/reminders.service.js';
 import { LeadRecords } from '../modules/crm/lead-records.js';
 import { CustomersService } from '../modules/customers/customers.service.js';
 import { ImportProcessor } from '../modules/imports/import.processor.js';
+import { ItemsService } from '../modules/inventory/items.service.js';
+import { StockService } from '../modules/inventory/stock.service.js';
 import type { Mailer } from '../modules/notifications/mailer.js';
-import { invitationMail, passwordResetMail, portalLinkMail } from '../modules/notifications/messages.js';
+import {
+  escalationMail, invitationMail, invoiceReminderMail, passwordResetMail, portalLinkMail,
+} from '../modules/notifications/messages.js';
+import { ExportsService } from '../modules/reports/exports.service.js';
+import { SlaService } from '../modules/sla/sla.service.js';
 
 export interface WorkerDeps {
   config: Config;
@@ -65,6 +74,31 @@ export async function relayOutbox(db: Database, queue: Pick<Queue, 'add'>): Prom
   return published;
 }
 
+function remindersService(): RemindersService {
+  const audit = new AuditService();
+  return new RemindersService(audit, new InvoicesService(audit, new CustomersService(audit), new PricingService()));
+}
+
+/**
+ * What time alone brings about: missed SLA targets, reservations past their date and reminders
+ * that have come due. Every step can run twice, or at the same time as itself, without a second
+ * effect. One company's failure does not hold up the others.
+ */
+export async function sweep(deps: Pick<WorkerDeps, 'db'>, now = new Date()): Promise<void> {
+  const audit = new AuditService();
+  const failures: unknown[] = [];
+  for (const tenantId of await listTenantIds(deps.db)) {
+    for (const step of [
+      (tx: Tx) => new SlaService(audit).sweep(tx, tenantId, now),
+      (tx: Tx) => new StockService(audit, new ItemsService(audit)).expireReservations(tx, now),
+      (tx: Tx) => remindersService().sweep(tx, tenantId),
+    ]) {
+      await deps.db.withTenant(tenantId, step).catch((error: unknown) => failures.push(error));
+    }
+  }
+  if (failures.length) throw new AggregateError(failures, `sweep failed: ${(failures[0] as Error).message}`);
+}
+
 function importProcessor(): ImportProcessor {
   const audit = new AuditService();
   return new ImportProcessor(new CustomersService(audit), new LeadRecords(), audit);
@@ -75,9 +109,12 @@ export async function abandonOutboxJob(deps: WorkerDeps, job: OutboxJob): Promis
   await deps.db.withTenant(job.tenantId, async (tx) => {
     const event = await tx.selectFrom('outbox').select(['topic', 'payload'])
       .where('id', '=', job.outboxId).executeTakeFirst();
-    if (event?.topic !== 'import.requested') return;
-    const { importId } = event.payload as { importId: string };
-    await importProcessor().abandon(tx, importId);
+    if (event?.topic === 'import.requested') {
+      await importProcessor().abandon(tx, (event.payload as { importId: string }).importId);
+    }
+    if (event?.topic === 'export.requested') {
+      await new ExportsService(new AuditService()).abandon(tx, (event.payload as { exportId: string }).exportId);
+    }
   });
 }
 
@@ -101,6 +138,21 @@ export async function handleOutboxJob(deps: WorkerDeps, job: OutboxJob): Promise
     if (event.topic === 'portal.link_requested') {
       const { linkId } = event.payload as { linkId: string };
       return portalMail(deps, tx, job.tenantId, linkId);
+    }
+    if (event.topic === 'export.requested') {
+      const { exportId } = event.payload as { exportId: string };
+      await new ExportsService(new AuditService()).run(tx, job.tenantId, exportId);
+      return null;
+    }
+    if (event.topic === 'invoice.reminder') {
+      const { reminderId } = event.payload as { reminderId: string };
+      const reminder = await remindersService().mailFor(tx, reminderId);
+      return reminder && invoiceReminderMail(reminder);
+    }
+    if (event.topic === 'sla.escalated') {
+      const { escalationId, userId } = event.payload as { escalationId: string; userId: string };
+      const alert = await new SlaService(new AuditService()).mailFor(tx, escalationId, userId);
+      return alert && escalationMail({ ...alert, baseUrl: webUrl(deps.config, alert.slug) });
     }
     const { userId } = event.payload as { userId: string };
     const user = await tx
@@ -170,6 +222,7 @@ export async function cleanup(deps: Pick<WorkerDeps, 'config' | 'db'>, now = new
       await tx.deleteFrom('sessions').where('family_expires_at', '<', daysAgo(7)).execute();
       await tx.deleteFrom('outbox').where('published_at', '<', daysAgo(7)).execute();
       await tx.deleteFrom('portal_sessions').where('expires_at', '<', daysAgo(7)).execute();
+      await new ExportsService(new AuditService()).expire(tx, now);
     });
   }
 }

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuditModule } from '../audit/audit.module.js';
+import { BillingModule } from '../billing/billing.module.js';
 import { JobsModule } from '../jobs/jobs.module.js';
 import { FeedbackService } from './feedback.service.js';
 import { PortalController } from './portal.controller.js';
@@ -11,7 +12,7 @@ import { PortalStaffController } from './staff.controller.js';
 import { TicketsService } from './tickets.service.js';
 
 @Module({
-  imports: [AuditModule, JobsModule],
+  imports: [AuditModule, JobsModule, BillingModule],
   controllers: [PortalSessionController, PortalController, PortalStaffController],
   providers: [PortalSessionService, PortalRecordsService, PortalLinksService, TicketsService, FeedbackService],
 })

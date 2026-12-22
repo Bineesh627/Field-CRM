@@ -5,7 +5,7 @@ import { FINISHED, type JobView, type Move, movesFrom, viewJob } from '../engine
 import { Alert, Button, Card, Field, Page, useAction, useFormat, useI18n } from '../ui.js';
 import { AssetCard } from './asset.js';
 import {
-  ChecklistCard, ExtraWorkCard, PhotosCard, ReadingsCard, SignatureCard, SurveyCard,
+  ChecklistCard, ExtraWorkCard, PartsCard, PhotosCard, ReadingsCard, SignatureCard, SurveyCard,
 } from './capture-cards.js';
 import { ConflictCard } from './conflict.js';
 import { StatusBadge, SyncBadge } from './jobs.js';
@@ -115,6 +115,7 @@ export function JobScreen() {
       <ChecklistCard view={view} locked={locked} />
       <PhotosCard view={view} locked={locked} />
       <ReadingsCard view={view} locked={locked} />
+      <PartsCard view={view} locked={locked} />
       <ExtraWorkCard view={view} locked={locked} />
       <SignatureCard view={view} locked={locked} onSign={() => setSigning(true)} />
       {!blocked && <SurveyCard view={view} />}

@@ -11,6 +11,7 @@ import {
 } from '../ui/index.js';
 import { useDebounced, useListState } from '../ui/list-state.js';
 import { PortalAccessCard } from './portal.js';
+import { MoneyCard } from './quotations.js';
 import { JobDialog, StatusBadge } from './shared.js';
 
 export function CustomerList() {
@@ -239,6 +240,7 @@ function CustomerView({ customer }: { customer: Detail }) {
             </Loaded>
           </Card>
         )}
+        <MoneyCard customer={[customer.id, customer.name]} archived={customer.archived} />
       </div>
       <div>
         {can('portal.manage') && <PortalAccessCard customerId={customer.id} email={customer.email} archived={customer.archived} />}

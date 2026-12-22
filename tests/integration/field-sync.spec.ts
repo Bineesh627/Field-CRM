@@ -114,7 +114,7 @@ describe('the snapshot', () => {
   it('holds the caller\'s own jobs for the offline window and nothing else', async () => {
     const w = await worker();
     const other = await worker();
-    const customer = await f.customer({ name: 'Snapshot customer', phone: '+971501112233', email: 'x@y.example', notes: 'gate code 4711' });
+    const customer = await f.customer({ name: 'Snapshot customer', phone: '+971501112233', email: 'x@y.example', notes: 'gate code is hidden' });
     const asset = await f.ok<{ id: string; code: string }>(
       f.api().create('/api/v1/assets').send({ customerId: customer.id, name: 'Roof unit' }), 201);
     const mine = await book(w.id, { customerId: customer.id, assetId: asset.id, description: 'Clean the unit' });
@@ -134,7 +134,7 @@ describe('the snapshot', () => {
       scope: { description: 'Clean the unit', assetId: asset.id, extraWork: [] },
     });
     // The least that is needed: no notes, no email addresses.
-    expect(JSON.stringify(snapshot)).not.toMatch(/4711|x@y\.example/);
+    expect(JSON.stringify(snapshot)).not.toMatch(/gate code|x@y\.example/);
     expect(snapshot.workflows.map((x) => x.id)).toEqual([setup.workflowId]);
     expect(snapshot.forms.map((x) => x.id)).toEqual([setup.formTemplateId]);
   });

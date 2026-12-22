@@ -28,7 +28,7 @@ export function SyncScreen() {
   const number = (jobId: string) => jobs.find((j) => j.id === jobId)?.server.number;
   const name = (op: Op) => t(op.type === 'attachment' && op.payload.kind === 'signature' ? 'op.signature' : `op.${op.type}`);
   const detail = (op: Op) => {
-    if (op.type === 'reading') return op.payload.name;
+    if (op.type === 'reading' || op.type === 'stock_use') return op.payload.name;
     if (op.type !== 'transition') return null;
     return catalog.workflows.flatMap((w) => w.statuses).find((s) => s.id === op.payload.toStatusId)?.label;
   };

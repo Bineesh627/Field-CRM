@@ -47,6 +47,13 @@ const DATABASE_ERRORS: Record<string, [number, string, string]> = {
   '23P01': [409, 'ASSIGNMENT_OVERLAP', 'That person is already booked for this time.'],
   '40001': [409, 'CONCURRENT_UPDATE', 'The record changed at the same time. Try again.'],
   '40P01': [409, 'CONCURRENT_UPDATE', 'The record changed at the same time. Try again.'],
+  // Raised by the triggers of migration 012.
+  CF001: [409, 'INSUFFICIENT_STOCK', 'There is not enough free stock at this place.'],
+  CF002: [409, 'PAYMENT_EXCEEDS_BALANCE', 'That is more than is still owed.'],
+  CF003: [409, 'DOCUMENT_FIXED', 'This document can no longer be changed.'],
+  CF004: [409, 'TOTALS_DO_NOT_ADD_UP', 'The lines, tax and total of this document do not agree.'],
+  CF005: [409, 'CREDIT_EXCEEDS_INVOICE', 'That is more than was invoiced.'],
+  CF006: [409, 'REFUND_EXCEEDS_PAYMENT', 'That is more than was paid.'],
 };
 
 @Catch()

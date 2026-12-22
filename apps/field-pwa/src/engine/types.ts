@@ -22,7 +22,12 @@ export interface Payloads {
   reading: { id: string; name: string; value: number; unit?: string };
   extra_work: { description: string; amount: string };
   survey: { rating: number; comment?: string };
+  /** The names are for this phone's screens only. */
+  stock_use: { itemId: string; locationId: string; qty: string; note?: string; sku: string; name: string; unit: string };
 }
+
+/** Stock use never goes to a supervisor: the server takes it late, or holds it for the storekeeper. */
+export type LocalOperation = OperationType | 'stock_use';
 
 export interface FieldConflict {
   key: string;
@@ -40,7 +45,7 @@ export interface OpError {
   missing?: string[];
 }
 
-interface OpBase<T extends OperationType> {
+interface OpBase<T extends LocalOperation> {
   /** Made once on the phone and never changed. */
   id: string;
   jobId: string;
@@ -61,8 +66,8 @@ interface OpBase<T extends OperationType> {
   error: OpError | null;
 }
 
-export type Op = { [T in OperationType]: OpBase<T> }[OperationType];
-export type OpOf<T extends OperationType> = Extract<Op, { type: T }>;
+export type Op = { [T in LocalOperation]: OpBase<T> }[LocalOperation];
+export type OpOf<T extends LocalOperation> = Extract<Op, { type: T }>;
 
 export interface LocalJob {
   id: string;
@@ -117,7 +122,7 @@ export interface Profile {
   permissions: PermissionScopes;
 }
 
-export type Catalog = Pick<SyncSnapshot, 'workflows' | 'forms' | 'reviews'>;
+export type Catalog = Pick<SyncSnapshot, 'workflows' | 'forms' | 'reviews' | 'van'>;
 
 export const can = (profile: Profile, permission: Permission) => Boolean(profile.permissions[permission]);
 

@@ -1,4 +1,9 @@
-import type { AttachmentKind, ReviewReason, ReviewStatus, TicketStatus } from '@core-field/validation';
+import type { StaffRole } from '@core-field/shared-types';
+import type {
+  AttachmentKind, ExportKind, ExportStatus, InvoiceDocument, InvoiceState, MovementReason, PaymentMethod, Priority,
+  PurchaseOrderStatus, QuotationStatus, ReservationStatus, ReviewReason, ReviewStatus, SlaStatus, SlaTarget,
+  StockLocationKind, TicketStatus,
+} from '@core-field/validation';
 import type { ColumnType, Generated } from 'kysely';
 
 type Timestamp = ColumnType<Date, Date | string, Date | string>;
@@ -12,6 +17,23 @@ type Computed<T> = ColumnType<T, never, never>;
 /** tstzrange, written as text such as [2026-01-01T09:00:00Z,2026-01-01T10:00:00Z). */
 type Range = ColumnType<string, string, string>;
 
+/** A priced line, the same on quotations and invoices. */
+interface DocumentLine {
+  tenant_id: string;
+  line_number: number;
+  description: string;
+  item_id: string | null;
+  quantity: Decimal;
+  unit_price: Decimal;
+  discount_amount: Decimal;
+  tax_rate_id: string | null;
+  tax_name: string | null;
+  tax_rate_percent: Decimal;
+  net_amount: Decimal;
+  tax_amount: Decimal;
+  gross_amount: Decimal;
+}
+
 export interface Schema {
   tenants: {
     id: Generated<string>;
@@ -24,6 +46,7 @@ export interface Schema {
     rounding_level: Generated<'line' | 'document'>;
     cash_increment: Generated<string>;
     currency_display: Generated<'code' | 'symbol'>;
+    document_details: string | null;
     timezone: string;
     locale: Generated<string>;
     created_at: CreatedAt;
@@ -487,32 +510,389 @@ export interface Schema {
   invoices: {
     id: Generated<string>;
     tenant_id: string;
-    number: Decimal;
+    number: Decimal | null;
     customer_id: string;
     job_id: string | null;
+    quotation_id: string | null;
     currency: string;
     price_includes_tax: boolean;
-    lines: Json;
     subtotal: Decimal;
     tax: Decimal;
     rounding_adjustment: Decimal;
     total: Decimal;
     base_currency: string;
-    fx_rate: Decimal;
-    fx_rate_at: Timestamp | null;
+    fx_rate: Generated<string>;
+    fx_rate_at: ColumnType<Date | null, Date | null | undefined, Date | null>;
     base_total: Decimal;
-    status: Generated<'pending' | 'paid' | 'void'>;
+    document_status: Generated<InvoiceDocument>;
     due_on: string | null;
-    issued_at: Timestamp | null;
+    notes: string | null;
+    snapshot: Json | null;
+    created_by: string | null;
+    issued_by: ColumnType<string | null, undefined, string>;
+    issued_at: ColumnType<Date | null, undefined, Date>;
+    voided_at: ColumnType<Date | null, undefined, Date>;
+    voided_by: ColumnType<string | null, undefined, string>;
+    void_reason: ColumnType<string | null, undefined, string>;
+    version: Version;
     created_at: CreatedAt;
+  };
+  invoice_lines: DocumentLine & { id: Generated<string>; invoice_id: string };
+  invoice_line_taxes: {
+    tenant_id: string;
+    invoice_id: string;
+    line_id: string;
+    position: number;
+    name: string;
+    rate_percent: Decimal;
+    amount: Decimal;
+  };
+  /** A view: what is paid, owed and refunded, worked out in one place. */
+  invoice_settlement: {
+    tenant_id: Computed<string>;
+    invoice_id: Computed<string>;
+    customer_id: Computed<string>;
+    document_status: Computed<InvoiceDocument>;
+    due_on: Computed<string | null>;
+    total: Computed<string>;
+    paid: Computed<string>;
+    refunded: Computed<string>;
+    credited: Computed<string>;
+    balance: Computed<string>;
+    today: Computed<string>;
+    state: Computed<InvoiceState>;
   };
   payments: {
     id: Generated<string>;
     tenant_id: string;
+    number: Decimal | null;
     invoice_id: string;
     amount: Decimal;
-    method: string;
+    method: PaymentMethod;
+    payment_reference: string | null;
+    provider: string | null;
+    provider_payment_id: string | null;
+    received_by: string | null;
     paid_at: CreatedAt;
+    created_at: CreatedAt;
+  };
+  credit_notes: {
+    id: Generated<string>;
+    tenant_id: string;
+    number: Decimal;
+    invoice_id: string;
+    customer_id: string;
+    currency: string;
+    reason: string;
+    subtotal: Decimal;
+    tax: Decimal;
+    rounding_adjustment: Decimal;
+    total: Decimal;
+    issued_by: string;
+    issued_at: CreatedAt;
+  };
+  credit_note_lines: {
+    tenant_id: string;
+    credit_note_id: string;
+    invoice_id: string;
+    invoice_line_id: string;
+    quantity: Decimal;
+    net_amount: Decimal;
+    tax_amount: Decimal;
+    gross_amount: Decimal;
+    taxes: Json;
+  };
+  refunds: {
+    id: Generated<string>;
+    tenant_id: string;
+    number: Decimal;
+    invoice_id: string;
+    payment_id: string;
+    amount: Decimal;
+    method: PaymentMethod;
+    reference: string | null;
+    reason: string;
+    refunded_by: string;
+    refunded_at: CreatedAt;
+  };
+  payment_events: {
+    id: Generated<string>;
+    tenant_id: string;
+    provider: string;
+    event_key: string;
+    provider_payment_id: string;
+    invoice_id: string | null;
+    amount: Decimal;
+    currency: string;
+    outcome: 'recorded' | 'duplicate' | 'needs_review';
+    detail: string | null;
+    payment_id: string | null;
+    received_at: CreatedAt;
+  };
+  tax_rate_components: {
+    tenant_id: string;
+    tax_rate_id: string;
+    position: number;
+    name: string;
+    rate_percent: Decimal;
+  };
+  items: {
+    id: Generated<string>;
+    tenant_id: string;
+    sku: string;
+    name: string;
+    unit: Generated<string>;
+    min_qty: ColumnType<string, string | undefined, string>;
+    sale_price: Decimal | null;
+    tax_rate_id: string | null;
+    archived_at: ColumnType<Date | null, undefined, Date | null>;
+    version: Version;
+    created_at: CreatedAt;
+  };
+  stock_locations: {
+    id: Generated<string>;
+    tenant_id: string;
+    kind: StockLocationKind;
+    name: string;
+    user_id: string | null;
+    archived_at: ColumnType<Date | null, undefined, Date | null>;
+    version: Version;
+    created_at: CreatedAt;
+  };
+  stock_balances: {
+    tenant_id: Computed<string>;
+    item_id: Computed<string>;
+    location_id: Computed<string>;
+    on_hand: Computed<string>;
+    reserved: Computed<string>;
+  };
+  stock_movements: {
+    id: Generated<string>;
+    tenant_id: string;
+    item_id: string;
+    from_location: string | null;
+    to_location: string | null;
+    qty: Decimal;
+    reason: MovementReason;
+    note: string | null;
+    goods_receipt_id: string | null;
+    job_id: string | null;
+    actor_id: string;
+    at: CreatedAt;
+  };
+  stock_reservations: {
+    id: Generated<string>;
+    tenant_id: string;
+    item_id: string;
+    stock_location_id: string;
+    job_id: string;
+    qty: Decimal;
+    status: Generated<ReservationStatus>;
+    expires_at: Timestamp | null;
+    created_by: string;
+    created_at: CreatedAt;
+  };
+  stock_use_holds: {
+    id: string;
+    tenant_id: string;
+    item_id: string;
+    location_id: string;
+    job_id: string;
+    qty: Decimal;
+    used_by: string;
+    used_at: Timestamp;
+    status: Generated<'held' | 'accepted' | 'rejected'>;
+    movement_id: ColumnType<string | null, undefined, string>;
+    decided_by: ColumnType<string | null, undefined, string>;
+    decided_at: ColumnType<Date | null, undefined, Date>;
+    note: string | null;
+    created_at: CreatedAt;
+  };
+  purchase_orders: {
+    id: Generated<string>;
+    tenant_id: string;
+    number: Decimal;
+    supplier: string;
+    currency: string;
+    status: Generated<PurchaseOrderStatus>;
+    expected_on: string | null;
+    notes: string | null;
+    created_by: string;
+    cancelled_at: ColumnType<Date | null, undefined, Date>;
+    version: Version;
+    created_at: CreatedAt;
+  };
+  purchase_order_lines: {
+    id: Generated<string>;
+    tenant_id: string;
+    purchase_order_id: string;
+    line_number: number;
+    item_id: string;
+    qty: Decimal;
+    unit_cost: Decimal;
+    received_qty: ColumnType<string, undefined, string>;
+  };
+  goods_receipts: {
+    id: Generated<string>;
+    tenant_id: string;
+    number: Decimal;
+    purchase_order_id: string;
+    location_id: string;
+    supplier_reference: string | null;
+    received_by: string;
+    received_at: CreatedAt;
+  };
+  goods_receipt_lines: {
+    tenant_id: string;
+    goods_receipt_id: string;
+    purchase_order_id: string;
+    purchase_order_line_id: string;
+    item_id: string;
+    qty: Decimal;
+  };
+  contracts: {
+    id: Generated<string>;
+    tenant_id: string;
+    number: Decimal;
+    customer_id: string;
+    name: string;
+    job_type_id: string | null;
+    starts_on: string;
+    ends_on: string;
+    visits_total: number;
+    visits_used: Generated<number>;
+    next_visit_on: string | null;
+    visit_interval_days: number | null;
+    price: Decimal | null;
+    currency: string;
+    notes: string | null;
+    renews_contract_id: string | null;
+    cancelled_at: ColumnType<Date | null, undefined, Date>;
+    cancellation_reason: ColumnType<string | null, undefined, string>;
+    created_by: string;
+    version: Version;
+    created_at: CreatedAt;
+  };
+  contract_assets: { tenant_id: string; contract_id: string; customer_id: string; asset_id: string };
+  contract_visits: {
+    id: Generated<string>;
+    tenant_id: string;
+    contract_id: string;
+    customer_id: string;
+    job_id: string;
+    visit_on: string;
+    consumed_at: CreatedAt;
+    released_at: ColumnType<Date | null, undefined, Date>;
+  };
+  quotations: {
+    id: Generated<string>;
+    tenant_id: string;
+    number: Decimal;
+    customer_id: string;
+    job_id: string | null;
+    current_revision: Generated<number>;
+    status: Generated<QuotationStatus>;
+    created_by: string;
+    version: Version;
+    created_at: CreatedAt;
+  };
+  quotation_revisions: {
+    tenant_id: string;
+    quotation_id: string;
+    revision: number;
+    status: Generated<QuotationStatus | 'superseded'>;
+    currency: string;
+    price_includes_tax: boolean;
+    subtotal: Decimal;
+    tax: Decimal;
+    rounding_adjustment: Decimal;
+    total: Decimal;
+    valid_until: string | null;
+    notes: string | null;
+    created_by: string;
+    created_at: CreatedAt;
+    sent_at: ColumnType<Date | null, undefined, Date>;
+    decided_at: ColumnType<Date | null, undefined, Date>;
+    decided_by: ColumnType<string | null, undefined, string>;
+    decided_by_customer: ColumnType<string | null, undefined, string>;
+    decision_note: ColumnType<string | null, undefined, string | null>;
+  };
+  quotation_lines: DocumentLine & { quotation_id: string; revision: number; taxes: Json };
+  sla_policies: {
+    id: Generated<string>;
+    tenant_id: string;
+    name: string;
+    priority: Priority;
+    response_minutes: number;
+    resolution_minutes: number;
+    business_hours_only: Generated<boolean>;
+    active: Generated<boolean>;
+    version: Version;
+    created_at: CreatedAt;
+  };
+  business_hours: { tenant_id: string; weekday: number; opens_minute: number; closes_minute: number };
+  holidays: { tenant_id: string; day: string; name: string };
+  sla_escalation_rules: {
+    id: Generated<string>;
+    tenant_id: string;
+    sla_policy_id: string;
+    target: SlaTarget;
+    threshold_percent: number;
+    notify_role: StaffRole | null;
+    notify_user_id: string | null;
+    active: Generated<boolean>;
+    created_at: CreatedAt;
+  };
+  job_sla_instances: {
+    id: Generated<string>;
+    tenant_id: string;
+    job_id: string;
+    sla_policy_id: string;
+    snapshot: Json;
+    started_at: Timestamp;
+    response_due_at: Timestamp;
+    resolution_due_at: Timestamp;
+    first_response_at: Timestamp | null;
+    resolved_at: Timestamp | null;
+    response_breached_at: Timestamp | null;
+    resolution_breached_at: Timestamp | null;
+    paused_at: Timestamp | null;
+    paused_minutes: Generated<number>;
+    status: Generated<SlaStatus>;
+  };
+  sla_escalations: {
+    id: Generated<string>;
+    tenant_id: string;
+    sla_instance_id: string;
+    job_id: string;
+    rule_id: string;
+    target: SlaTarget;
+    threshold_percent: number;
+    escalated_at: CreatedAt;
+  };
+  payment_reminder_rules: { tenant_id: string; offset_days: number };
+  invoice_reminders: {
+    id: Generated<string>;
+    tenant_id: string;
+    invoice_id: string;
+    customer_id: string;
+    offset_days: number | null;
+    sent_to: string;
+    requested_by: string | null;
+    created_at: CreatedAt;
+  };
+  export_jobs: {
+    id: Generated<string>;
+    tenant_id: string;
+    kind: ExportKind;
+    from_day: string;
+    to_day: string;
+    status: Generated<ExportStatus>;
+    row_count: number | null;
+    content: string | null;
+    requested_by: string;
+    created_at: CreatedAt;
+    finished_at: Timestamp | null;
   };
   service_tickets: {
     id: Generated<string>;

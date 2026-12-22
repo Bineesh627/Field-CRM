@@ -23,7 +23,7 @@ export function requeued<T extends Op>(op: T): T {
   return { ...op, state: 'queued', key: crypto.randomUUID(), body: null, registered: false, attempts: 0, nextAttemptAt: 0, error: null };
 }
 
-function heldPayload(op: Op): Record<string, unknown> | null {
+function heldPayload(op: Exclude<Op, { type: 'stock_use' }>): Record<string, unknown> | null {
   const capturedAt = op.capturedAt;
   switch (op.type) {
     case 'transition': {
@@ -40,8 +40,9 @@ function heldPayload(op: Op): Record<string, unknown> | null {
   }
 }
 
-/** Turns all waiting work of a job into parcels for a supervisor. Nothing captured is left out. */
-export function holdWork(jobId: string, ops: Op[], reason: ReviewReason): Changes {
+/** Turns the waiting work of a job into parcels for a supervisor. Used parts stay and go out on their own. */
+export function holdWork(jobId: string, all: Op[], reason: ReviewReason): Changes {
+  const ops = all.filter((op) => op.type !== 'stock_use');
   const operations = ops.flatMap((op) => {
     const payload = heldPayload(op);
     return payload ? [{ id: op.id, type: op.type, capturedAt: op.capturedAt, payload }] : [];
@@ -212,6 +213,15 @@ export class Capture {
     return this.edit(jobId, async ({ view }) => {
       this.assertEditable(view);
       return { changes: { ops: [this.make(view, 'extra_work', work)] }, result: undefined };
+    });
+  }
+
+  /** Never refused for want of stock: the part is already fitted. The storekeeper settles a difference. */
+  useStock(jobId: string, use: Payloads['stock_use']): Promise<void> {
+    return this.edit(jobId, async ({ view }) => {
+      this.assertEditable(view);
+      if (!/^\d{1,9}(\.\d{1,3})?$/.test(use.qty) || Number(use.qty) <= 0) throw new LocalError('QUANTITY');
+      return { changes: { ops: [this.make(view, 'stock_use', use)] }, result: undefined };
     });
   }
 

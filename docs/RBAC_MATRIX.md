@@ -118,10 +118,12 @@ Cells: `all`, `asg` (assigned records), `own` (own records), `-`. A **●** mark
 | `contract.edit` | all | - | - | all | - | - | - | - |
 | `invoice.view` | all | all | - | - | - | - | all | - |
 | `invoice.edit` | all | - | - | - | - | - | all | - |
-| `invoice.issue` ● | all | - | - | - | - | - | ? | - |
-| `invoice.void` ● | all | - | - | - | - | - | ? | - |
+| `invoice.issue` ● | all | - | - | - | - | - | all | - |
+| `invoice.void` ● | all | - | - | - | - | - | - | - |
 | `payment.record` ● | all | - | - | - | - | - | all | - |
-| `payment.refund` ● | all | - | - | - | - | - | ? | - |
+| `payment.refund` ● | all | - | - | - | - | - | - | - |
+| `sla.manage` ● | all | - | - | - | - | - | - | - |
+| `sla.view` ● | all | all | all | - | - | - | - | - |
 | `inventory.view` | all | all | all | - | own | - | all | all |
 | `inventory.edit`, `purchase_order.manage` | all | - | - | - | - | - | - | all |
 | `inventory.use`, `inventory.return` | all | - | - | - | own | - | - | all |
@@ -147,8 +149,6 @@ The `schedule` and `staff` rows were approved on 2026-12-22 and moved to the cat
 
 | Permission | TA | SV | DP | SS | FW | SR | AC | SK |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `sla.manage` ● | all | - | - | - | - | - | - | - |
-| `sla.view` ● | all | all | all | - | - | - | - | - |
 | `ticket.view` | all | all | all | all | - | - | - | - |
 | `ticket.create` | all | all | all | all | - | - | - | - |
 | `ticket.manage` ● | all | all | ? | - | - | - | - | - |
@@ -158,7 +158,7 @@ The `schedule` and `staff` rows were approved on 2026-12-22 and moved to the cat
 
 `PortalPrincipal` carries no roles. `PortalGuard` allows a fixed list, and each query filters by the session's `customer_id`: `job.view`, `job_report.view`, `invoice.view`, `quotation.view`, `quotation.decide`, `extra_work.view`, `extra_work.decide`, `contract.view`, `contract.request_renewal`, `ticket.create`, `ticket.view`.
 
-Built in Phase 5: `session.view`, `session.end`, `job.view`, `job_report.view`, `extra_work.view`, `extra_work.decide`, `invoice.view`, `asset.view`, `ticket.view`, `ticket.create` (which covers renewals) and `feedback.create`. Quotation and contract actions wait for Phase 6.
+Built in Phase 5: `session.view`, `session.end`, `job.view`, `job_report.view`, `extra_work.view`, `extra_work.decide`, `invoice.view`, `asset.view`, `ticket.view`, `ticket.create` (which covers renewals) and `feedback.create`. Built in Phase 6: `quotation.view`, `quotation.decide` and `contract.view`. A renewal is still a kind of request.
 
 `ticket.view` is a proposal; Revision 4 states only submission, although §5.2 mentions customer-visible updates.
 
@@ -169,8 +169,8 @@ Built in Phase 5: `session.view`, `session.end`, `job.view`, `job_report.view`, 
 3. **O: own or assigned?** Proposed: job-linked records use *assigned*; van kit, quotation drafts, schedules and personal reports use *own*.
 4. **Supervisor and dispatcher transitions.** They have E on Jobs but only V on Job execution. Proposed: they may cancel and move jobs before work starts, not record field progress.
 5. **Does a surveyor's or worker's customer access end** when the job is finished or reassigned? Not stated.
-6. **Accounts.** May they issue and void invoices, and process refunds? §2.9 requires refunds to be separately authorised, so recording and refunding should perhaps not sit with one role.
-7. **Stock adjustments.** §8 says "post approved stock adjustments". Who approves: the storekeeper, or someone else?
+6. **Accounts.** *Decided 2026-12-22: they create and issue invoices and record payments. Only administrators void, credit and refund.* May they issue and void invoices, and process refunds? §2.9 requires refunds to be separately authorised, so recording and refunding should perhaps not sit with one role.
+7. **Stock adjustments.** *Built as administrators only; to be confirmed (PO-24).* §8 says "post approved stock adjustments". Who approves: the storekeeper, or someone else?
 8. **Who else may** export reports, revoke devices (built: administrators only), reopen jobs, reserve stock and manage tickets?
 9. **Self-approval** needs a recorded requester. `extra_work` and `quotations` have none (G-05).
 10. **`tenant_admin` self-approval.** The override is logged; must it also need a reason?

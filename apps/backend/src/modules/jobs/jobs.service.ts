@@ -13,7 +13,10 @@ import type { RequestMeta } from '../../kernel/request.js';
 import { AssetsService } from '../assets/assets.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { AvailabilityService } from '../workforce/availability.service.js';
+import { ContractsService } from '../contracts/contracts.service.js';
 import { CustomersService } from '../customers/customers.service.js';
+import { StockService } from '../inventory/stock.service.js';
+import { SlaService } from '../sla/sla.service.js';
 import { CatalogService } from '../workflows/catalog.service.js';
 import { FINISHED } from '../workflows/form-fields.js';
 import type {
@@ -47,6 +50,9 @@ export class JobsService {
     private readonly assets: AssetsService,
     private readonly catalog: CatalogService,
     private readonly availability: AvailabilityService,
+    private readonly contracts: ContractsService,
+    private readonly stock: StockService,
+    private readonly sla: SlaService,
   ) {}
 
   async list(tx: Tx, staff: Principal, query: JobQuery): Promise<Page<Job_>> {
@@ -170,6 +176,7 @@ export class JobsService {
       if (!parent) throw invalid('The earlier job must belong to the same customer.');
     }
     const schedule = scheduleOf(dto.startsAt ?? null, dto.endsAt ?? null);
+    if (dto.contractId) await this.contracts.assertCovers(tx, dto.contractId, dto.customerId, schedule.start);
     const status = await this.firstStatus(tx, type.workflow_id);
     const number = await nextNumber(tx, staff.tenantId, 'job');
 
@@ -180,7 +187,7 @@ export class JobsService {
         customer_id: dto.customerId,
         location_id: dto.locationId ?? null,
         asset_id: dto.assetId ?? null,
-        contract_id: null,
+        contract_id: dto.contractId ?? null,
         job_type_id: type.id,
         workflow_id: type.workflow_id,
         status_id: status,
@@ -202,7 +209,10 @@ export class JobsService {
       .returning('id')
       .executeTakeFirstOrThrow();
     await recordEvent(tx, staff, id, 'created', { number });
-    await this.audit.byStaff(tx, staff, 'job.created', 'job', id, meta, { customerId: dto.customerId });
+    await this.sla.sync(tx, staff.tenantId, id, { start: true });
+    await this.audit.byStaff(tx, staff, 'job.created', 'job', id, meta, {
+      customerId: dto.customerId, ...(dto.contractId ? { contractId: dto.contractId } : {}),
+    });
     return this.reload(tx, staff, id);
   }
 
@@ -235,6 +245,12 @@ export class JobsService {
       changes['starts_at'] = schedule.start;
       changes['ends_at'] = schedule.end;
     }
+    const contractId = dto.contractId === undefined ? job.contract_id : dto.contractId;
+    if (contractId && (dto.contractId || rescheduled)) {
+      const start = rescheduled ? (changes['starts_at'] as Date | null) : job.starts_at;
+      await this.contracts.assertCovers(tx, contractId, job.customer_id, start, id);
+    }
+    if (dto.contractId !== undefined) changes['contract_id'] = dto.contractId;
 
     await tx.updateTable('jobs').set(changes).where('id', '=', id).execute();
     const fields = Object.keys(changes).filter((f) => f !== 'updated_by');
@@ -245,6 +261,7 @@ export class JobsService {
     await recordEvent(tx, staff, id, rescheduled ? 'rescheduled' : 'updated', {
       fields, ...(signatureEnded ? { signatureSuperseded: true } : {}),
     });
+    if (dto.priority && dto.priority !== job.priority) await this.sla.sync(tx, staff.tenantId, id, { start: true });
     return this.reload(tx, staff, id);
   }
 
@@ -345,6 +362,10 @@ export class JobsService {
       ...clockFlag(dto.occurredAt),
     };
     await recordEvent(tx, staff, id, 'status_changed', data, dto.occurredAt);
+    if (target === 'done') await this.contracts.useVisit(tx, staff, job, now, meta);
+    // What was held back for this job and not used is free again.
+    if (FINISHED.has(target)) await this.stock.releaseForJob(tx, id);
+    await this.sla.sync(tx, staff.tenantId, id);
     await this.audit.byStaff(tx, staff, target === 'cancelled' ? 'job.cancelled' : 'job.status_changed',
       'job', id, meta, data);
     return this.reload(tx, staff, id);
@@ -399,6 +420,8 @@ export class JobsService {
     await supersedeSignature(tx, id);
     const data = { reason: dto.reason.trim(), from: job.status.category, to: status.category };
     await recordEvent(tx, staff, id, 'reopened', data);
+    if (job.status.category === 'done') await this.contracts.returnVisit(tx, staff, id, meta);
+    await this.sla.sync(tx, staff.tenantId, id);
     await this.audit.byStaff(tx, staff, 'job.reopened', 'job', id, meta, data);
     return this.reload(tx, staff, id);
   }
@@ -413,6 +436,7 @@ export class JobsService {
       .set({ exception: dto.exception, exception_reason: dto.reason.trim(), updated_by: staff.userId })
       .where('id', '=', id).execute();
     await recordEvent(tx, staff, id, 'exception_raised', { exception: dto.exception, reason: dto.reason.trim() });
+    await this.sla.sync(tx, staff.tenantId, id);
     return this.reload(tx, staff, id);
   }
 
@@ -427,6 +451,7 @@ export class JobsService {
     await recordEvent(tx, staff, id, 'exception_resolved', {
       exception: job.exception, ...(dto.note ? { note: dto.note.trim() } : {}),
     });
+    await this.sla.sync(tx, staff.tenantId, id);
     return this.reload(tx, staff, id);
   }
 
@@ -485,6 +510,7 @@ function view(job: Omit<Job, 'tenant_id'>, staff: Principal) {
     customerId: job.customer_id,
     locationId: job.location_id,
     assetId: job.asset_id,
+    contractId: job.contract_id,
     jobTypeId: job.job_type_id,
     workflowId: job.workflow_id,
     status: { id: job.status.id, label: job.status.label, category: job.status.category as StatusCategory },

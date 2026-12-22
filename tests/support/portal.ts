@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { CSRF_HEADER, IDEMPOTENCY_HEADER } from '@core-field/validation';
 import { expect, inject } from 'vitest';
+import { commercialHelpers } from './commercial.js';
 import { fieldHelpers, slot } from './field.js';
 import { connect, type TestApp, type TestTenant } from './harness.js';
 
@@ -52,11 +53,12 @@ export interface InvoiceSeed {
   paid?: number;
   dueOn?: string;
   issued?: boolean;
+  description?: string;
 }
 
 /**
- * Staff create invoices from Phase 6, so until then the tables' owner writes them here, under
- * the same forced row-level security as everyone else.
+ * Written straight into the tables, so that a test can choose the number and a due date in the
+ * past, which the API would refuse. Row-level security and every trigger still apply.
  */
 export async function seedInvoice(tenant: TestTenant, seed: InvoiceSeed): Promise<string> {
   const owner = await connect(inject('database').migratorUrl);
@@ -65,19 +67,28 @@ export async function seedInvoice(tenant: TestTenant, seed: InvoiceSeed): Promis
     await owner.query(`SELECT set_config('app.tenant_id', $1, true)`, [tenant.id]);
     const total = seed.total ?? 100;
     const { rows } = await owner.query<{ id: string }>(
-      `INSERT INTO invoices (tenant_id,number,customer_id,job_id,currency,price_includes_tax,lines,
-         subtotal,total,base_currency,base_total,due_on,issued_at)
-       VALUES ($1,$2,$3,$4,'AED',false,'[{"description":"Service"}]',$5,$5,'AED',$5,$6,
-         CASE WHEN $7 THEN now() END) RETURNING id`,
-      [tenant.id, seed.number, seed.customerId, seed.jobId ?? null, total, seed.dueOn ?? null, seed.issued ?? true],
+      `INSERT INTO invoices (tenant_id,customer_id,job_id,currency,price_includes_tax,subtotal,total,base_currency,base_total,due_on,created_by)
+       VALUES ($1,$2,$3,'AED',false,$4,$4,'AED',$4,$5,$6) RETURNING id`,
+      [tenant.id, seed.customerId, seed.jobId ?? null, total, seed.dueOn ?? '2099-01-01', tenant.adminId],
     );
+    const id = rows[0]!.id;
+    await owner.query(
+      `INSERT INTO invoice_lines (tenant_id,invoice_id,line_number,description,quantity,unit_price,net_amount,tax_amount,gross_amount)
+       VALUES ($1,$2,1,$3,1,$4,$4,0,$4)`,
+      [tenant.id, id, seed.description ?? 'Service', total],
+    );
+    if (seed.issued ?? true) {
+      await owner.query(
+        `UPDATE invoices SET document_status = 'issued', number = $2, issued_at = now(), issued_by = created_by,
+           snapshot = '{"seller":{"name":"S","details":null},"buyer":{"name":"B","details":null}}' WHERE id = $1`,
+        [id, seed.number],
+      );
+    }
     if (seed.paid) {
-      await owner.query(`INSERT INTO payments (tenant_id,invoice_id,amount,method) VALUES ($1,$2,$3,'cash')`, [
-        tenant.id, rows[0]!.id, seed.paid,
-      ]);
+      await owner.query(`INSERT INTO payments (tenant_id,invoice_id,amount,method) VALUES ($1,$2,$3,'cash')`, [tenant.id, id, seed.paid]);
     }
     await owner.query('COMMIT');
-    return rows[0]!.id;
+    return id;
   } finally {
     await owner.end();
   }
@@ -99,12 +110,15 @@ export interface Person {
   fileId: string;
   extraId: string;
   invoiceId: string;
+  /** Sent and waiting for an answer. */
+  quotationId: string;
+  contractId: string;
   requestId: string;
 }
 
 /** Everything that would betray this customer if it turned up in somebody else's answer. */
 export const secretsOf = (p: Person) => [
-  p.marker, p.customerId, p.assetId, p.doneJob, p.openJob, p.fileId, p.extraId, p.invoiceId, p.requestId,
+  p.marker, p.customerId, p.assetId, p.doneJob, p.openJob, p.fileId, p.extraId, p.invoiceId, p.quotationId, p.contractId, p.requestId,
 ];
 
 export async function makePerson(
@@ -125,7 +139,11 @@ export async function makePerson(
   const extra = await f.ok<{ id: string }>(
     f.keyed('post', `/api/v1/jobs/${open.id}/extra-work`, { description: `${marker} part`, amount: '150.00' }), 201,
   );
-  const invoiceId = await seedInvoice(tenant, { customerId: customer.id, jobId: done.id, number: day });
+  const invoiceId = await seedInvoice(tenant, { customerId: customer.id, jobId: done.id, number: day, description: `${marker} bill` });
+  const c = commercialHelpers(t, tenant);
+  const quote = await c.quotation(customer.id, [{ description: `${marker} offer` }]);
+  await c.post(`/api/v1/quotations/${quote.id}/send`, { version: quote.version });
+  const contract = await c.contract(customer.id, { name: `${marker} contract` });
 
   const link = await issueLink(t, tenant, customer.id);
   const cookie = await signIn(t, tenant.host, link.token);
@@ -140,6 +158,6 @@ export async function makePerson(
   return {
     tenant, marker, customerId: customer.id, linkId: link.id, linkToken: link.token, cookie,
     assetId: asset.id, doneJob: done.id, openJob: open.id, fileId: report.body.files[0].id,
-    extraId: extra.id, invoiceId, requestId: request.body.id,
+    extraId: extra.id, invoiceId, quotationId: quote.id, contractId: contract.id, requestId: request.body.id,
   };
 }

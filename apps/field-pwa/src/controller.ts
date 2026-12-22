@@ -31,7 +31,7 @@ export interface State {
 
 const EMPTY: State = {
   phase: 'loading', profile: null, meta: NEW_META, expired: false, jobs: [], ops: [], holds: [],
-  catalog: { workflows: [], forms: [], reviews: [] }, online: navigator.onLine, syncing: false, outcome: null,
+  catalog: { workflows: [], forms: [], reviews: [], van: null }, online: navigator.onLine, syncing: false, outcome: null,
 };
 
 export const deviceDescription = () => {

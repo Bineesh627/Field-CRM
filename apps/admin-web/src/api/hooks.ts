@@ -65,7 +65,7 @@ export function useWrite<T = unknown>(invalidates: string[]) {
   const client = useQueryClient();
   const keys = useRef(new Map<string, string>());
   const refresh = () =>
-    Promise.all([...invalidates, 'dashboard', 'audit'].map((key) => client.invalidateQueries({ queryKey: [key] })));
+    Promise.all([...invalidates, 'dashboard', 'audit', 'reports'].map((key) => client.invalidateQueries({ queryKey: [key] })));
   return useMutation({
     mutationFn: async ({ method, path, body }: Write) => {
       const command = JSON.stringify([method, path, body]);

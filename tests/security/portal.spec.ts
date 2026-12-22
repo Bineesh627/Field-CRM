@@ -156,6 +156,35 @@ const ATTACKS: Record<string, (me: Person, victim: Person) => Promise<void>> = {
   'get /portal/v1/invoices/:id': async (me, victim) => {
     await missing(as(me).get(`/invoices/${victim.invoiceId}`), 'invoice', victim);
   },
+  'get /portal/v1/quotations': async (me, victim) => {
+    await onlyMine(me, victim, '/quotations', me.quotationId);
+    await refusedIds(() => as(me).get(`/quotations?customerId=${victim.customerId}`), 'quotations by customer');
+  },
+  'get /portal/v1/quotations/:id': async (me, victim) => {
+    await missing(as(me).get(`/quotations/${victim.quotationId}`), 'quotation', victim);
+  },
+  'post /portal/v1/quotations/:id/approve': async (me, victim) => {
+    // Every version, so that a version conflict cannot give the quotation away either.
+    for (const version of [1, 2, 3]) {
+      await missing(as(me).write(`/quotations/${victim.quotationId}/approve`, { version }), 'approve quotation', victim);
+    }
+    await refusedIds(
+      () => as(me).write(`/quotations/${me.quotationId}/approve`, { version: 1, ...foreignIds(victim) }),
+      'quotation approval naming a customer',
+    );
+  },
+  'post /portal/v1/quotations/:id/reject': async (me, victim) => {
+    for (const version of [1, 2, 3]) {
+      await missing(as(me).write(`/quotations/${victim.quotationId}/reject`, { version }), 'reject quotation', victim);
+    }
+    await refusedIds(
+      () => as(me).write(`/quotations/${me.quotationId}/reject`, { version: 1, ...foreignIds(victim) }),
+      'quotation rejection naming a customer',
+    );
+  },
+  'get /portal/v1/contracts': async (me, victim) => {
+    await onlyMine(me, victim, `/contracts?customerId=${victim.customerId}`, me.contractId);
+  },
   'get /portal/v1/assets': async (me, victim) => {
     await onlyMine(me, victim, `/assets?customerId=${victim.customerId}`, me.assetId);
   },
@@ -190,6 +219,7 @@ describe('every portal route', () => {
     for (const victim of [alice, bob, carol]) {
       const extra = await as(victim).get('/extra-work');
       expect(extra.body.map((e: { id: string; status: string }) => [e.id, e.status])).toEqual([[victim.extraId, 'pending']]);
+      expect((await as(victim).get(`/quotations/${victim.quotationId}`)).body.status).toBe('sent');
       expect((await as(victim).get(`/jobs/${victim.doneJob}`)).body.feedback).toBeNull();
       expect((await as(victim).get('/requests')).body.items).toHaveLength(1);
     }
@@ -317,7 +347,7 @@ describe('links and sessions that have ended', () => {
   async function dead(token: string, cookie: string): Promise<void> {
     const again = await exchange(t, a.host, token);
     expect([again.status, again.body.error?.code]).toEqual([401, 'PORTAL_LINK_INVALID']);
-    for (const path of ['/session', '/jobs', '/invoices', '/extra-work']) {
+    for (const path of ['/session', '/jobs', '/invoices', '/quotations', '/contracts', '/extra-work']) {
       expect((await portalClient(t, a.host, cookie).get(path)).status, path).toBe(401);
     }
   }

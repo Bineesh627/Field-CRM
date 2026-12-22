@@ -2,7 +2,7 @@
 import { type Job, resolvePermissions, type UserSummary } from '@core-field/shared-types';
 import { PRIORITIES, type Priority } from '@core-field/validation';
 import { useState } from 'react';
-import { commands, useAssets, useAvailability, useCustomer, useCustomers, useJobTypes, useUsers, useWrite } from '../api/resources.js';
+import { commands, useAssets, useAvailability, useContracts, useCustomer, useCustomers, useJobTypes, useUsers, useWrite } from '../api/resources.js';
 import { useSession } from '../app/session.js';
 import { useI18n } from '../i18n/index.js';
 import { unavailable } from '../lib/availability.js';
@@ -113,17 +113,19 @@ export function SlotFields({ value, onChange, required }: { value: Slot; onChang
 }
 
 export function JobDialog({
-  job, customer, day, onClose, onSaved,
+  job, customer, contractId, day, onClose, onSaved,
 }: {
   job?: Job;
   customer?: [id: string, name: string];
+  contractId?: string;
   day?: string;
   onClose: () => void;
   onSaved?: (job: Job) => void;
 }) {
   const { t, label } = useI18n();
-  const { zone } = useSession();
+  const { zone, can } = useSession();
   const [form, setForm] = useState({
+    contractId: job?.contractId ?? contractId ?? '',
     customerId: job?.customerId ?? customer?.[0] ?? '',
     jobTypeId: job?.jobTypeId ?? '',
     locationId: job?.locationId ?? '',
@@ -136,7 +138,8 @@ export function JobDialog({
   const types = useJobTypes();
   const detail = useCustomer(form.customerId || null);
   const assets = useAssets({ customerId: form.customerId, limit: 100 }, Boolean(form.customerId));
-  const write = useWrite<Job>(['jobs']);
+  const contracts = useContracts({ customerId: form.customerId, usable: true, limit: 50 }, Boolean(form.customerId) && can('contract.view'));
+  const write = useWrite<Job>(['jobs', 'contracts']);
   const set = (changes: Partial<typeof form>) => setForm({ ...form, ...changes });
 
   async function save() {
@@ -151,6 +154,7 @@ export function JobDialog({
             assetId: form.assetId || null,
             description: form.description || null,
             priority: form.priority,
+            ...(form.contractId === (job.contractId ?? '') ? {} : { contractId: form.contractId || null }),
             // Sent only when changed, so that bookings are not moved by an unrelated edit.
             ...(schedule.startsAt === job.startsAt && schedule.endsAt === job.endsAt ? {} : schedule),
           })
@@ -159,6 +163,7 @@ export function JobDialog({
             jobTypeId: form.jobTypeId,
             ...(form.locationId ? { locationId: form.locationId } : {}),
             ...(form.assetId ? { assetId: form.assetId } : {}),
+            ...(form.contractId ? { contractId: form.contractId } : {}),
             ...(form.description ? { description: form.description } : {}),
             priority: form.priority,
             ...(times ?? {}),
@@ -171,7 +176,7 @@ export function JobDialog({
   return (
     <Dialog title={job ? t('job.editDetails') : t('job.new')} onClose={onClose}>
       <ActionForm submit={t(job ? 'common.save' : 'common.create')} onCancel={onClose} onSubmit={save}>
-        {!job && !customer && <CustomerPicker value={form.customerId} onChange={(customerId) => set({ customerId, locationId: '', assetId: '' })} />}
+        {!job && !customer && <CustomerPicker value={form.customerId} onChange={(customerId) => set({ customerId, locationId: '', assetId: '', contractId: '' })} />}
         {customer && <p><strong><bdi>{customer[1]}</bdi></strong></p>}
         <Select
           label={t('job.type')}
@@ -187,6 +192,13 @@ export function JobDialog({
           <Select label={t('job.equipment')} value={form.assetId} placeholder={t('common.none')} onChange={(e) => set({ assetId: e.target.value })}
             options={(assets.data?.items ?? []).map((a) => [a.id, `${a.code} ${a.name ?? ''}`])} />
         </div>
+        {can('contract.view') && (Boolean(contracts.data?.items.length) || form.contractId) && (
+          <Select label={t('job.contract')} hint={t('job.contractHint')} value={form.contractId} placeholder={t('common.none')} onChange={(e) => set({ contractId: e.target.value })}
+            options={[
+              ...(contracts.data?.items ?? []).map((c) => [c.id, `#${c.number} ${c.name} (${c.visitsUsed}/${c.visitsTotal})`] as const),
+              ...(form.contractId && !contracts.data?.items.some((c) => c.id === form.contractId) ? [[form.contractId, t('job.currentContract')] as const] : []),
+            ]} />
+        )}
         <TextArea label={t('common.description')} value={form.description} maxLength={4000} onChange={(e) => set({ description: e.target.value })} />
         <Select label={t('job.priority')} value={form.priority} onChange={(e) => set({ priority: e.target.value as Priority })}
           options={PRIORITIES.map((p) => [p, label('priority', p)])} />

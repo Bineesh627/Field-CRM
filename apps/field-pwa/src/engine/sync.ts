@@ -141,6 +141,10 @@ export class SyncEngine {
         return { body: { version: job.answersVersion, answers: merged } };
       }
       case 'extra_work': return { body: { ...op.payload } };
+      case 'stock_use': {
+        const { itemId, locationId, qty, note } = op.payload;
+        return { body: { itemId, locationId, jobId: op.jobId, qty, ...(note ? { note } : {}), offlineId: op.id, usedAt: capturedAt } };
+      }
       default: return { body: { ...op.payload, capturedAt } };
     }
   }
@@ -169,6 +173,12 @@ export class SyncEngine {
           await this.api.call<SyncJob['extraWork'][number]>('POST', `${job}/extra-work`, call);
         return this.confirm(op, (s) =>
           ({ ...s, extraWork: [...s.extraWork.filter((e) => e.id !== id), { id, description, amount, status }] }));
+      }
+      case 'stock_use': {
+        const { sku, name, unit, qty } = op.payload;
+        const { held } = await this.api.call<{ held: boolean }>('POST', '/api/v1/stock/use', call);
+        return this.confirm(op, (s) =>
+          ({ ...s, partsUsed: [...(s.partsUsed ?? []).filter((p) => p.id !== op.id), { id: op.id, sku, name, unit, qty, held }] }));
       }
       case 'survey':
         await this.api.call('POST', `${job}/survey`, call);
@@ -229,7 +239,7 @@ export class SyncEngine {
       await this.later(op.id, error.retryAfter);
       return 'stop';
     }
-    if (HELD.has(code)) return this.hold(op.jobId);
+    if (HELD.has(code) && op.type !== 'stock_use') return this.hold(op.jobId);
     const stale = (code === 'JOB_VERSION_CONFLICT' && op.type === 'transition') || (code === 'VERSION_CONFLICT' && op.type === 'answers');
     if (stale) {
       if (rebasedEnough) {
@@ -295,7 +305,8 @@ export class SyncEngine {
       // Drafts too: nothing that was captured is dropped.
       await this.store.write(holdWork(jobId, await this.store.ops(jobId), 'worker_request'));
     });
-    return 'stop';
+    // Used parts may still wait behind it.
+    return 'next';
   }
 
   /** Waits longer each time, with a random part so that phones do not all return at once. */
@@ -377,6 +388,7 @@ export class SyncEngine {
           workflows: needed(snapshot.workflows, catalog.workflows, (j) => j.workflowId),
           forms: needed(snapshot.forms, catalog.forms, (j) => j.formTemplateId),
           reviews: snapshot.reviews,
+          van: snapshot.van ?? null,
         },
         meta: {
           lastSyncAt: now, highWater: now, windowDays: snapshot.offlineWindowDays, truncated: snapshot.truncated,

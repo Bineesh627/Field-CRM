@@ -16,6 +16,7 @@ import { Database, type Tx } from '../../kernel/database/database.js';
 import { PageQuery } from '../../kernel/dto.js';
 import { Idempotency } from '../../kernel/idempotency.js';
 import type { AppRequest, RequestMeta } from '../../kernel/request.js';
+import { QuotationsService } from '../billing/quotations.service.js';
 import { ExtraWorkService } from '../jobs/extra-work.service.js';
 import { CreateTicketDto, CustomerDecisionDto, FeedbackDto, PortalJobQuery } from './dto.js';
 import { FeedbackService } from './feedback.service.js';
@@ -35,6 +36,7 @@ export class PortalController {
     private readonly tickets: TicketsService,
     private readonly feedback: FeedbackService,
     private readonly extra: ExtraWorkService,
+    private readonly quotes: QuotationsService,
   ) {}
 
   @Get('jobs')
@@ -133,6 +135,60 @@ export class PortalController {
   @PortalAction('invoice.view')
   invoice(@Portal() who: PortalPrincipal, @Param('id', ParseUUIDPipe) id: string) {
     return this.read(who, (tx) => this.records.invoice(tx, who, id));
+  }
+
+  @Get('quotations')
+  @PortalAction('quotation.view')
+  quotations(@Portal() who: PortalPrincipal, @Query() query: PageQuery) {
+    return this.read(who, (tx) => this.records.quotations(tx, who, query));
+  }
+
+  @Get('quotations/:id')
+  @PortalAction('quotation.view')
+  quotation(@Portal() who: PortalPrincipal, @Param('id', ParseUUIDPipe) id: string) {
+    return this.read(who, (tx) => this.records.quotation(tx, who, id));
+  }
+
+  @Post('quotations/:id/approve')
+  @PortalAction('quotation.decide')
+  @HttpCode(200)
+  @ApiHeader(KEY)
+  approveQuotation(
+    @Portal() who: PortalPrincipal,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: CustomerDecisionDto,
+    @Req() request: AppRequest,
+    @Res({ passthrough: true }) response: Response,
+    @Meta() meta: RequestMeta,
+  ) {
+    return this.write(who, request, response, 200, async (tx) => {
+      await this.quotes.decideAsCustomer(tx, who, id, 'approved', body, meta);
+      return this.records.quotation(tx, who, id);
+    });
+  }
+
+  @Post('quotations/:id/reject')
+  @PortalAction('quotation.decide')
+  @HttpCode(200)
+  @ApiHeader(KEY)
+  rejectQuotation(
+    @Portal() who: PortalPrincipal,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: CustomerDecisionDto,
+    @Req() request: AppRequest,
+    @Res({ passthrough: true }) response: Response,
+    @Meta() meta: RequestMeta,
+  ) {
+    return this.write(who, request, response, 200, async (tx) => {
+      await this.quotes.decideAsCustomer(tx, who, id, 'rejected', body, meta);
+      return this.records.quotation(tx, who, id);
+    });
+  }
+
+  @Get('contracts')
+  @PortalAction('contract.view')
+  contracts(@Portal() who: PortalPrincipal) {
+    return this.read(who, (tx) => this.records.contracts(tx, who));
   }
 
   @Get('assets')

@@ -5,7 +5,7 @@ import { loadConfig } from './kernel/config.js';
 import { Database } from './kernel/database/database.js';
 import { createLogger } from './kernel/logger.js';
 import { SmtpMailer } from './modules/notifications/mailer.js';
-import { abandonOutboxJob, cleanup, handleOutboxJob, type OutboxJob, relayOutbox } from './worker/jobs.js';
+import { abandonOutboxJob, cleanup, handleOutboxJob, type OutboxJob, relayOutbox, sweep } from './worker/jobs.js';
 
 async function main(): Promise<void> {
   const config = loadConfig();
@@ -18,12 +18,14 @@ async function main(): Promise<void> {
   const options = { connection, prefix: config.QUEUE_PREFIX };
   const queue = new Queue('background', options);
   await queue.upsertJobScheduler('cleanup', { every: 3_600_000 }, { name: 'cleanup' });
+  await queue.upsertJobScheduler('sweep', { every: 60_000 }, { name: 'sweep' });
 
   const worker = new Worker(
     'background',
     async (job) => {
       if (job.name === 'outbox') await handleOutboxJob(deps, job.data as OutboxJob);
       else if (job.name === 'cleanup') await cleanup(deps);
+      else if (job.name === 'sweep') await sweep(deps);
       else throw new Error(`unknown job ${job.name}`);
     },
     { ...options, concurrency: 5 },

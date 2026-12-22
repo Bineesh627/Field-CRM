@@ -37,6 +37,7 @@ const open = (tenant: string | null, path = '/') =>
   );
 
 const EVERYONE = ['Dashboard', 'Customers', 'Equipment', 'Jobs', 'Calendar', 'Map', 'Team schedule'];
+const COMMERCIAL = ['Service times', 'Quotations', 'Contracts', 'Invoices', 'Stock', 'Reports'];
 const OFFICE = ['Dashboard', 'Leads', 'Customers', 'Equipment', 'Jobs', 'Customer requests', 'Dispatch', 'Calendar', 'Map', 'Team schedule', 'Staff and roles'];
 
 afterEach(() => {
@@ -58,10 +59,12 @@ describe('admin app', () => {
   });
 
   it.each([
-    ['tenant_admin', [...OFFICE.slice(0, 10), 'Held work', 'Configuration', 'Staff and roles', 'Settings', 'Audit history']],
-    ['supervisor', [...OFFICE.slice(0, 10), 'Held work', 'Staff and roles', 'Audit history']],
-    ['dispatcher', OFFICE],
-    ['field_worker', EVERYONE],
+    ['tenant_admin', [...OFFICE.slice(0, 10), 'Held work', ...COMMERCIAL, 'Configuration', 'Staff and roles', 'Settings', 'Audit history']],
+    ['supervisor', [...OFFICE.slice(0, 10), 'Held work', ...COMMERCIAL, 'Staff and roles', 'Audit history']],
+    ['dispatcher', [...OFFICE.slice(0, 10), 'Service times', 'Quotations', 'Contracts', 'Stock', 'Reports', 'Staff and roles']],
+    ['field_worker', [...EVERYONE, 'Stock', 'Reports']],
+    ['accounts', [...EVERYONE, 'Quotations', 'Contracts', 'Invoices', 'Stock', 'Reports']],
+    ['storekeeper', ['Dashboard', 'Jobs', 'Calendar', 'Map', 'Team schedule', 'Stock', 'Reports']],
   ] as const)('shows %s only the screens it may use', async (role, links) => {
     serve(meFor(role));
     open('acme');

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { SyncJob, SyncSnapshot, Workflow } from '@core-field/shared-types';
+import type { SyncJob, SyncSnapshot, SyncVan, Workflow } from '@core-field/shared-types';
 import type { StatusCategory } from '@core-field/validation';
 import { sql } from 'kysely';
 import type { Principal } from '../../kernel/auth/principal.js';
@@ -12,6 +12,8 @@ import { WorkflowsService } from '../workflows/workflows.service.js';
 
 const DAY = 86_400_000;
 const MAX_JOBS = 200;
+/** What is in the van always comes first. */
+const MAX_ITEMS = 2000;
 
 /**
  * Everything one phone needs for its offline window, and nothing about anyone else's work.
@@ -38,6 +40,7 @@ export class SnapshotService {
         unique(kept.map((j) => j.workflow_id)).map((id) => this.workflows.get(tx, id)))) as Workflow[],
       forms: (await Promise.all(
         unique(kept.map((j) => j.form_template_id)).map((id) => this.catalog.getForm(tx, id)))),
+      van: await this.van(tx, staff),
       reviews: await this.reviews(tx, staff, now),
     };
   }
@@ -95,6 +98,15 @@ export class SnapshotService {
     const readings = await tx.selectFrom('job_readings').selectAll()
       .where('job_id', 'in', ids).orderBy('captured_at').orderBy('id').execute();
     const surveys = await tx.selectFrom('job_surveys').select('job_id').where('job_id', 'in', ids).execute();
+    const used = await tx.selectFrom('stock_movements as m')
+      .innerJoin('items as i', (join) => join.onRef('i.tenant_id', '=', 'm.tenant_id').onRef('i.id', '=', 'm.item_id'))
+      .select(['m.id', 'm.job_id', 'm.qty', 'm.at', 'i.sku', 'i.name', 'i.unit', sql<boolean>`false`.as('held')])
+      .where('m.job_id', 'in', ids).where('m.actor_id', '=', staff.userId).where('m.reason', '=', 'use')
+      .unionAll(tx.selectFrom('stock_use_holds as h')
+        .innerJoin('items as i', (join) => join.onRef('i.tenant_id', '=', 'h.tenant_id').onRef('i.id', '=', 'h.item_id'))
+        .select(['h.id', 'h.job_id', 'h.qty', 'h.used_at as at', 'i.sku', 'i.name', 'i.unit', sql<boolean>`true`.as('held')])
+        .where('h.job_id', 'in', ids).where('h.used_by', '=', staff.userId).where('h.status', '=', 'held'))
+      .orderBy('at').orderBy('id').execute();
     const assetIds = unique(jobs.map((j) => j.asset_id));
     const assets = assetIds.length
       ? await tx.selectFrom('assets').select(['id', 'code', 'name', 'attributes', 'installed_on'])
@@ -148,9 +160,28 @@ export class SnapshotService {
           ? work.map((e) => ({ id: e.id, description: e.description, amount: e.amount, status: e.status }))
           : [],
         readings: readings.filter((r) => r.job_id === job.id).map(readingView),
+        partsUsed: used.filter((u) => u.job_id === job.id)
+          .map(({ id, sku, name, unit, qty, held }) => ({ id, sku, name, unit, qty, held })),
         surveyed: surveys.some((s) => s.job_id === job.id),
       };
     });
+  }
+
+  private async van(tx: Tx, staff: Principal): Promise<SyncVan | null> {
+    if (!staff.permissions['inventory.use']) return null;
+    const van = await tx.selectFrom('stock_locations').select(['id', 'name'])
+      .where('user_id', '=', staff.userId).where('archived_at', 'is', null).executeTakeFirst();
+    if (!van) return null;
+    const items = await tx.selectFrom('items as i')
+      .leftJoin('stock_balances as b', (join) => join
+        .onRef('b.tenant_id', '=', 'i.tenant_id').onRef('b.item_id', '=', 'i.id').on('b.location_id', '=', van.id))
+      .select(['i.id', 'i.sku', 'i.name', 'i.unit', sql<string>`coalesce(b.on_hand, 0)::numeric(14,3)`.as('on_hand')])
+      .where('i.archived_at', 'is', null)
+      .orderBy(sql`coalesce(b.on_hand, 0) > 0`, 'desc').orderBy('i.sku').limit(MAX_ITEMS).execute();
+    return {
+      locationId: van.id, name: van.name,
+      items: items.map((i) => ({ id: i.id, sku: i.sku, name: i.name, unit: i.unit, onHand: i.on_hand })),
+    };
   }
 
   private async reviews(tx: Tx, staff: Principal, now: number): Promise<SyncSnapshot['reviews']> {

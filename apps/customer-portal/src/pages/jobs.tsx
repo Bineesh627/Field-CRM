@@ -1,5 +1,5 @@
 /** Where each job stands, how it got there, and what was done. */
-import type { Page, PortalExtraWork, PortalJob, PortalJobDetail, PortalReport } from '@core-field/shared-types';
+import type { Page, PortalExtraWork, PortalJob, PortalJobDetail, PortalQuotation, PortalReport } from '@core-field/shared-types';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -7,6 +7,7 @@ import { api, BASE, useCommand, useGet } from '../api.js';
 import { usePortal } from '../context.js';
 import { Badge, Button, Card, ErrorNote, Loaded, PageTitle } from '../ui.js';
 import { ExtraWorkList } from './extra-work.js';
+import { QuotationItems } from './quotations.js';
 
 function Status({ job }: { job: PortalJob }) {
   const { t } = usePortal();
@@ -45,6 +46,8 @@ export function Overview() {
   const { t, me } = usePortal();
   const extra = useGet<PortalExtraWork[]>('/extra-work', { live: true });
   const active = useGet<Page<PortalJob>>('/jobs?state=active&limit=50', { live: true });
+  const quotations = useGet<Page<PortalQuotation>>('/quotations?limit=100', { live: true });
+  const offers = quotations.data?.items.filter((q) => q.canDecide) ?? [];
   return (
     <>
       <PageTitle>{t('overview.welcome', { name: me?.customerName ?? '' })}</PageTitle>
@@ -52,9 +55,12 @@ export function Overview() {
         <Loaded query={extra}>
           {(items) => {
             const waiting = items.filter((item) => item.canDecide);
-            return waiting.length ? <ExtraWorkList items={waiting} showJob /> : <p className="hint">{t('overview.noneWaiting')}</p>;
+            if (waiting.length) return <ExtraWorkList items={waiting} showJob />;
+            return offers.length ? null : <p className="hint">{t('overview.noneWaiting')}</p>;
           }}
         </Loaded>
+        {offers.length > 0 && <QuotationItems items={offers} />}
+        <ErrorNote error={quotations.error} />
       </Card>
       <Card title={t('overview.active')}>
         <Loaded query={active}>

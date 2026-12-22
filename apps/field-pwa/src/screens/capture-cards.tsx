@@ -233,6 +233,65 @@ export function ReadingsCard({ view, locked }: { view: JobView; locked: boolean 
   );
 }
 
+/* Parts from the van */
+
+const plain = (qty: string) => (qty.includes('.') ? qty.replace(/\.?0+$/, '') : qty);
+
+export function PartsCard({ view, locked }: { view: JobView; locked: boolean }) {
+  const { t } = useI18n();
+  const { catalog, ops } = useField();
+  const [search, setSearch] = useState('');
+  const [itemId, setItemId] = useState('');
+  const [qty, setQty] = useState('1');
+  const { van } = catalog;
+  const used = view.job.partsUsed ?? [];
+  const waiting = view.ops.filter((op): op is OpOf<'stock_use'> => op.type === 'stock_use');
+  if (!van && !used.length && !waiting.length) return null;
+  // What was used on any job but not sent yet has left the van too.
+  const left = (item: { id: string; onHand: string }) => Number(ops.reduce((n, op) =>
+    (op.type === 'stock_use' && op.payload.itemId === item.id ? n - Number(op.payload.qty) : n), Number(item.onHand)).toFixed(3));
+  const words = search.trim().toLowerCase();
+  const found = (van?.items ?? []).filter((i) =>
+    i.id === itemId || (words ? `${i.sku} ${i.name}`.toLowerCase().includes(words) : Number(i.onHand) > 0)).slice(0, 50);
+  const chosen = van?.items.find((i) => i.id === itemId);
+  const line = (p: { sku: string; name: string; qty: string; unit: string }) =>
+    <><bdi dir="ltr">{p.sku}</bdi> <span dir="auto">{p.name}</span> · <bdi dir="ltr">{plain(p.qty)} {p.unit}</bdi></>;
+  return (
+    <Card title={t('parts.title')}>
+      <ul className="plain">
+        {used.map((p) => (
+          <li className="row" key={p.id}><span>{line(p)}</span>{p.held ? <Badge tone="warn">{t('parts.held')}</Badge> : <OpBadge op={null} />}</li>
+        ))}
+        {waiting.map((op) => (
+          <li className="row" key={op.id}>
+            <span>{line(op.payload)}</span>
+            <span><OpBadge op={op} />{!locked && <Undo op={op} name={`${t('conflict.discard')}: ${op.payload.name}`} />}</span>
+          </li>
+        ))}
+      </ul>
+      {!locked && van && (
+        <Form submit={t('parts.use')} onSubmit={async () => {
+          if (!chosen) throw new LocalError('CHOOSE_PART');
+          await field.act((c) => c.useStock(view.job.id, {
+            itemId: chosen.id, locationId: van.locationId, qty: qty.trim(), sku: chosen.sku, name: chosen.name, unit: chosen.unit,
+          }));
+          setSearch(''); setItemId(''); setQty('1');
+        }}>
+          <Field label={t('parts.search')} type="search" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <Labelled label={t('parts.item')}>
+            <select required value={itemId} onChange={(e) => setItemId(e.target.value)}>
+              <option value="">{t('form.choose')}</option>
+              {found.map((i) => <option key={i.id} value={i.id}>{`${i.sku} ${i.name} (${left(i)} ${i.unit})`}</option>)}
+            </select>
+          </Labelled>
+          <Field label={t('parts.qty')} value={qty} required inputMode="decimal" dir="ltr" onChange={(e) => setQty(e.target.value)} />
+          {chosen && Number(qty) > left(chosen) && <p className="hint">{t('parts.short')}</p>}
+        </Form>
+      )}
+    </Card>
+  );
+}
+
 /* Extra work */
 
 export function ExtraWorkCard({ view, locked }: { view: JobView; locked: boolean }) {

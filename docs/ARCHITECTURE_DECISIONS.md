@@ -55,15 +55,15 @@ PO-01 to PO-12 are Revision 4 §12, in its order. PO-13 is from Revision 3. The 
 
 | ID | Phase | Decision |
 | --- | --- | --- |
-| PO-01 | 6 | First tax and invoicing jurisdiction: India, UAE or both |
-| PO-05 | 6 | Which outcomes use a contract visit: completed, no-show, revisit, cancelled |
-| PO-08 | 6 | Are stock reservations mandatory for scheduled jobs? |
-| PO-09 | 6 | Is payment collection manual, by gateway, or both? |
+| PO-01 | 6 | First tax and invoicing jurisdiction: India, UAE or both. **Decided 2026-12-22: both.** The rules, rates and required invoice fields still have to come from the product owner or an accountant (see below) |
+| PO-05 | 6 | Which outcomes use a contract visit: completed, no-show, revisit, cancelled. **Decided 2026-12-22: only completed** |
+| PO-08 | 6 | Are stock reservations mandatory for scheduled jobs? **Decided 2026-12-22: optional** |
+| PO-09 | 6 | Is payment collection manual, by gateway, or both? **Decided 2026-12-22: both; which gateway is decided later** |
 | PO-10 | 6 | Which industries need batch or serial tracking? |
-| PO-23 | 6 | Overpayment policy, invoice number format, when a number is assigned, and when to void versus issue a credit note |
+| PO-23 | 6 | Overpayment policy, invoice number format, when a number is assigned, and when to void versus issue a credit note. **Decided 2026-12-22: strict** (see below) |
 | PO-24 | 6 | Who approves stock adjustments; is stock costed or valued? |
-| PO-25 | 6 | SLA: which jobs or contracts have one, clock start, pause and stop, calendars, and whether tickets have SLAs |
-| PO-26 | 6 | Contracts: do due visits create jobs automatically? Pricing and renewal rules? |
+| PO-25 | 6 | SLA: which jobs or contracts have one, clock start, pause and stop, calendars, and whether tickets have SLAs. **Decided 2026-12-22: every job, from its creation** (see below) |
+| PO-26 | 6 | Contracts: do due visits create jobs automatically? Pricing and renewal rules? **Decided 2026-12-22: no; staff create each visit with one click** |
 | PO-27 | 6 | KPI definitions: first-time-fix denominator, revisit window, arrival tolerance. How is customer feedback collected? |
 | PO-30 | 7 | WhatsApp provider, AI provider, consent to send customer data to an AI model, and whether the bot serves staff, customers or both |
 | PO-28 | Production | Platform operator: who can suspend, support or close a tenant? Is subscription billing in scope? |
@@ -107,10 +107,31 @@ ADR-016 replaces the `cf_provisioner_login` example in Revision 4 §3.3. ADR-011
 
 | ID | Proposal | Why | Resolves |
 | --- | --- | --- | --- |
-| ADR-020 | Separate invoice document state from settlement state; assign a number at issue | §2.9 suggests it, and partial payment is a required test | C-09 |
 | ADR-022 | A queued action's base version is filled in when it is first sent, then frozen for its retries | Otherwise a chain of offline edits conflicts with itself, or a retry changes the body and gets 422 | C-18 |
 | ADR-023 | One review queue for work that cannot be applied automatically | "Send to supervisor" and "hold for storekeeper" have nowhere to live | G-15 |
 | ADR-024 | Signatures are superseded, not replaced: only one *current* signature per job, with a snapshot of the scope and price shown | One-per-job blocks the renewed approval Revision 4 requires | C-07, C-08 |
+
+### Phase 6 decisions (product owner, 2026-12-22)
+
+| ID | Decision | What follows |
+| --- | --- | --- |
+| PO-01 | UAE and India | A tax rate can consist of up to six named parts, each with its own amount on every line. **Core Field ships no tax rate, no rule set and no list of required invoice fields, and claims no tax, accounting or e-invoicing compliance.** Companies enter their own rates and the details printed on documents |
+| PO-05 | Only a completed job uses a contract visit | No-show, revisit and cancelled jobs use none. Reopening a completed job gives the visit back |
+| PO-08, PO-26 | Reserving is optional; due visits are listed, not created | One click creates the job |
+| PO-09 | Staff record payments; a gateway comes later | The part that does not depend on a provider is built: a stored event log in which one event has one effect. **There is no public webhook and no live gateway** |
+| PO-23, ADR-020 | Strict | A number is given at issue; drafts have none. An issued invoice never changes. It can be voided only while nothing is paid or credited; after that, credit notes. A payment above the balance is refused |
+| PO-25 | Every job whose priority has an active policy gets a clock when it is created | Response ends when work starts, resolution when it is completed. On hold pauses it. Requests have no SLA. Each company sets the times, working hours and holidays |
+| Roles | Accounts create and issue invoices and record payments; only administrators void, credit and refund | See RBAC_MATRIX.md section 3 |
+| ADR-020 | Approved with PO-23 | Document state and settlement state are separate; the second is worked out from payments, credits and refunds |
+
+Built with these defaults, **awaiting confirmation**:
+
+| ID | Built as |
+| --- | --- |
+| PO-10 | No batch or serial tracking |
+| PO-24 | Only administrators adjust stock, with a reason. Purchase costs are recorded; stock is not valued |
+| PO-27 | First-time fix: completed jobs that are not a revisit themselves and had none within 30 days. Arrival tolerance: 15 minutes. The definition is shown next to every figure |
+| PO-22 | Payment reminders and SLA warnings by email only, until WhatsApp in Phase 7 |
 
 ## 3. Conflicts
 

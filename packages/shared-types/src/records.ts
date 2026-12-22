@@ -114,6 +114,7 @@ export interface Job {
   site?: JobSite;
   locationId: string | null;
   assetId: string | null;
+  contractId: string | null;
   jobTypeId: string;
   workflowId: string;
   status: JobStatus;
@@ -350,7 +351,16 @@ export interface SyncJob {
   attachments: Array<{ id: string; kind: AttachmentKind; fieldKey: string | null; sha256: string; state: 'pending' | 'stored'; capturedAt: string }>;
   extraWork: Array<{ id: string; description: string; amount: string; status: ExtraWorkStatus }>;
   readings: Reading[];
+  /** Parts this person recorded here. `held` ones wait for the storekeeper. */
+  partsUsed: Array<{ id: string; sku: string; name: string; unit: string; qty: string; held: boolean }>;
   surveyed: boolean;
+}
+
+/** What the person carries. Items they have none of are listed too, because the books can be wrong. */
+export interface SyncVan {
+  locationId: string;
+  name: string;
+  items: Array<{ id: string; sku: string; name: string; unit: string; onHand: string }>;
 }
 
 export interface SyncSnapshot {
@@ -362,6 +372,8 @@ export interface SyncSnapshot {
   truncated: boolean;
   workflows: Workflow[];
   forms: FormTemplate[];
+  /** Null for somebody who has no van or may not use stock. */
+  van: SyncVan | null;
   /** The caller's own held work: still waiting, or decided lately. */
   reviews: Array<{
     id: string; jobId: string; jobNumber: string; reason: ReviewReason; status: ReviewStatus;

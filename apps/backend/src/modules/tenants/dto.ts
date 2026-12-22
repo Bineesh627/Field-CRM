@@ -1,6 +1,9 @@
-import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '@core-field/validation';
+import { MAX_TAX_COMPONENTS, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '@core-field/validation';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsEmail,
   IsIn,
@@ -13,6 +16,7 @@ import {
   Min,
   registerDecorator,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 
 const CURRENCIES = new Set(Intl.supportedValuesOf('currency'));
@@ -155,10 +159,29 @@ export class UpdateSettingsDto {
   @Optional()
   @Matches(/^[a-z]{2}(-[A-Z]{2})?$/)
   locale?: string;
+
+  @ApiPropertyOptional({ nullable: true, description: 'Printed under the company name on quotations and invoices' })
+  @ValidateIf((_, value) => value !== undefined && value !== null)
+  @IsString()
+  @MaxLength(2000)
+  documentDetails?: string | null;
 }
 
 /** Up to numeric(7,4). Sent as a string so it never passes through floating point. */
 const RATE = /^\d{1,3}(\.\d{1,4})?$/;
+
+class TaxComponentDto {
+  @ApiProperty()
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(100)
+  name!: string;
+
+  @ApiProperty({ example: '2.5' })
+  @IsString()
+  @Matches(RATE)
+  ratePercent!: string;
+}
 
 export class CreateTaxRateDto {
   @ApiProperty()
@@ -176,6 +199,15 @@ export class CreateTaxRateDto {
   @Optional()
   @IsBoolean()
   isDefault?: boolean;
+
+  /** The parts the rate is made of, when each has to be shown. They must add up to it. */
+  @ApiPropertyOptional({ type: [TaxComponentDto] })
+  @Optional()
+  @IsArray()
+  @ArrayMaxSize(MAX_TAX_COMPONENTS)
+  @ValidateNested({ each: true })
+  @Type(() => TaxComponentDto)
+  components?: TaxComponentDto[];
 }
 
 export class UpdateTaxRateDto {

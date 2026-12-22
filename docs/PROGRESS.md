@@ -21,7 +21,11 @@ with no password. It is pushed and passed CI. Approved with these still open: it
 delivery, and its Arabic wording needs review (rows
 in [ARABIC_REVIEW.csv](ARABIC_REVIEW.csv) starting `portal`; the email text is in `messages.ts` of the
 notifications module).
-Invoices can be read but not yet created: that is Phase 6.
+
+**Phase 6 (commercial operations): built and tested on this machine; awaiting your acceptance.** In the
+tests, stock, tax and invoice totals reconcile with no difference. It is not pushed, has not run on
+CI, and is not on the development database. **Core Field supplies no tax rates or rules and claims no
+tax, accounting or e-invoicing compliance** for the UAE or India. There is no live payment gateway.
 
 ## Phases
 
@@ -33,7 +37,7 @@ Invoices can be read but not yet created: that is Phase 6.
 | 3. Admin dashboard, dispatch and scheduling | In progress: screens and workforce scheduling done; Arabic review and acceptance open |
 | 4. Field worker app | In progress: built and tested locally; real phones, Arabic review and acceptance open |
 | 5. Customer portal | Complete (approved by the product owner); Arabic review and real-device checks still open |
-| 6. Commercial operations | Not started |
+| 6. Commercial operations | In progress: built and tested locally; tax details, payment gateway, Arabic review and acceptance open |
 | 7. WhatsApp and AI | Not started |
 
 A phase is marked complete only after its exit criteria pass and you approve it.
@@ -270,9 +274,7 @@ The API and Docker Compose refuse to start without it.
 
 ### Limits of Phase 5
 
-- **Invoices and payments can only be read.** Staff cannot create them until Phase 6, so the screen is
-  empty in real use.
-- **No quotations or contracts** (Phase 6, PO-20). A renewal is a kind of request.
+- Creating invoices, quotations and contracts came with Phase 6. A renewal is a kind of request.
 - **A link is the only factor.** Whoever holds it acts as the customer until it expires or is revoked.
 - **One portal identity per customer.** Contacts do not get their own links (PO-03).
 - A link is emailed only to the customer's address, not to a contact's. No SMS or WhatsApp.
@@ -287,6 +289,79 @@ The API and Docker Compose refuse to start without it.
 - A customer can approve any pending extra work, without staff approving first. Staff can still decide
   it; the first decision stands (PO-19).
 - Portal emails carry English and Arabic text, as customers have no language setting.
+
+## What Phase 6 contains
+
+Migrations `012_commercial.sql` and `013_sla_reminders_exports.sql`. The request and Revision 4 call them
+010 and 011; those numbers were already used by the field app and the portal.
+
+| # | Requested | Built |
+| --- | --- | --- |
+| 1 to 3 | Quotations, revisions, approvals | A sent revision never changes; a change makes a new one. Staff or the customer (portal) approve the newest. Nobody approves their own, except an audited administrator |
+| 4, 5 | Contracts and entitlements | A number of visits in a period, for chosen equipment. Only a completed job uses a visit; reopening gives it back. Due visits are listed and created with one click |
+| 6 | SLA clocks and escalations | Response and resolution times per priority, working hours, holidays, pause on hold, one email per rule |
+| 7 to 10 | Items, places, reservations, movements | An append-only ledger. Balances are locked, and the database refuses to go below zero |
+| 11, 12 | Purchase orders and goods receipts | Received in parts, never more than ordered |
+| 13 to 15 | Invoices, lines, tax, rounding | Numbered at issue, then fixed. Each line keeps its tax parts. The database refuses an invoice that does not add up |
+| 16, 17 | Payments, credit notes, refunds | Part payments, never above the balance. Credit by line and quantity. A payment event has one effect however often it arrives |
+| 18 | Payment reminders | By email, by rule or by hand |
+| 19 | CSV exports | Written by the worker, audited, kept seven days |
+| 20 | Reports | Operations, sales, finance, stock and personal, with the definition beside each figure and a reconciliation of the finance and stock figures |
+
+Also: used parts can be recorded offline in the field app, and customers read and answer quotations and
+see their contracts in the portal.
+
+### The requested tests
+
+| Requested | Where |
+| --- | --- |
+| Stock reservation and release; concurrent stock use; purchase order and goods receipt | `tests/integration/inventory.spec.ts` |
+| Invoice calculation; tax rounding; part payments; payment retries; refunds and credit notes | `tests/integration/billing.spec.ts`, `apps/backend/src/kernel/money.spec.ts` |
+| Contract entitlements; SLA escalation | `tests/integration/contracts-sla.spec.ts` |
+| Financial report reconciliation, also with a deliberately damaged invoice, which is reported | `tests/integration/reports.spec.ts` |
+| Isolation between companies and customers | `tests/security/commercial-isolation.spec.ts`, `portal.spec.ts`, `database-isolation.spec.ts` |
+| Parts used offline, with lost answers | `tests/sync/parts.spec.ts` |
+| Offer, approval, invoice, payment, credit note, refund and both reports, in a browser | `e2e/screens.spec.ts` |
+
+### Verification of Phase 6 (2026-12-22, local machine)
+
+| Check | Result |
+| --- | --- |
+| Lint, typecheck, build | Pass |
+| Unit and app tests | 127 of 127 pass |
+| Integration, security and sync tests | 344 of 344 pass. Run in groups; three tests failed in the first run and pass after the corrections below |
+| Browser journeys (Edge) | 18 of 18 pass; every new screen in both languages, on desktop and tablet |
+| Stock, tax and invoice totals | Reconcile with no difference, in the API tests and in the browser journey |
+| Migrations 001 to 013 | Apply to an empty database, and to one holding companies from migration 006 |
+| CI, Docker images, real phones, real email | **Not run** |
+| Development database and running stack | Not touched; 012 and 013 are not applied to them |
+
+Found and corrected during this verification:
+
+- The working-hours screen crashed for everyone, because of a wrong date behind the name of Saturday.
+- Three tests were unreliable, not the code they test: one searched for digits that a random ID can
+  contain, one copied an arbitrary invoice, and one checked all roles within a single time limit.
+
+### Limits of Phase 6
+
+- **No tax or invoicing compliance.** Rates, rules and required invoice fields for the UAE and India have
+  to come from you or an accountant. Until then the invoices are plain commercial documents.
+- **No payment gateway and no public webhook.** Staff record payments. The part that gives each
+  provider event one effect is built and tested, but nothing outside can reach it.
+- **Migration 012 expects no invoices or payments yet**, as nothing could create them before. It drops two
+  old columns. By its constraints it should stop if there are any; that case was not tested.
+- SLA uses the server's time, so work finished offline counts when it arrives. A change of priority keeps
+  earlier misses, and a change of working hours does not move clocks that are already running.
+- A payment entered with an earlier date changes the reports of that period.
+- Exports have English headings. Stock is not valued. Reminders and warnings go by email only.
+- Requests cannot be assigned to a person or commented on (P6-12).
+
+### To confirm
+
+- No batch or serial tracking (PO-10).
+- Only administrators adjust stock; purchase costs are recorded but stock is not valued (PO-24).
+- First-time fix uses a 30-day window, and an arrival is on time within 15 minutes (PO-27).
+- Only administrators may export data.
 
 ## Scheduling rules (decided 2026-12-22)
 
@@ -353,7 +428,9 @@ Each has a working behaviour today. Changing one is a change request.
    Left open when Phase 5 was approved: the Arabic review, real phones and email, and its "To confirm" list.
 2. Confirm or change the defaults built for PO-02, PO-14, PO-15, PO-16, PO-17 and PO-22 ([ARCHITECTURE_DECISIONS.md](ARCHITECTURE_DECISIONS.md), end).
 3. Confirm the folder names `apps/backend` and `apps/admin-web`.
-4. Confirm ADR-022 to ADR-024 as built in Phase 4. ADR-020 (Phase 6) is still a proposal.
+4. Confirm ADR-022 to ADR-024 as built in Phase 4.
+   For Phase 6: acceptance, its "To confirm" list, the tax rules, rates and invoice fields for the UAE and
+   India, and the choice of a payment gateway.
 5. Housekeeping: the architecture filename (R-02) and the default branch (R-03; the checkout is on `master`).
 
 ## Log
@@ -383,3 +460,5 @@ Each has a working behaviour today. Changing one is a change request.
 | 2026-12-22 | Phase 5 customer portal | Migration 011, portal API and app, staff screens, security tests; verified as above. Committed with Phase 4 as `14090cd` |
 | 2026-12-22 | Phase 4 and 5 CI | `phase-3` pushed at `14090cd`; `verify`, `scan` and `images` passed. Migrations 009 to 011 checked one at a time on a fresh database. Phase 5 awaits approval |
 | 2026-12-22 | Phase 5 approval | Approved by the product owner as complete. Arabic review, real phones and email, and the built choices stay open. Phase 6 not started |
+| 2026-12-22 | Phase 6 decisions | UAE and India, strict invoicing, gateway later, only completed jobs use a visit, SLA from job creation, reserving optional |
+| 2026-12-22 | Phase 6 commercial operations | Migrations 012 and 013, commercial modules, screens in all three apps, reports and exports; verified as above. Awaits acceptance |

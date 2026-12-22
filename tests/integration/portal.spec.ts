@@ -1,6 +1,8 @@
 /** The customer portal from the customer's side and the office's, end to end over HTTP. */
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { QuotationDetail } from '@core-field/shared-types';
+import { commercialHelpers, day as calendarDay } from '../support/commercial.js';
 import { fieldHelpers, type Job, slot } from '../support/field.js';
 import { startApp, type TestApp, type TestTenant } from '../support/harness.js';
 import { exchange, issueLink, portalClient, seedInvoice, signIn } from '../support/portal.js';
@@ -210,6 +212,70 @@ describe('invoices and payments', () => {
 
     const one = await c.portal.get(`/invoices/${part}`);
     expect(one.body).toMatchObject({ payments: [{ amount: '40.000', method: 'cash' }], lines: [{ description: 'Service' }] });
+  });
+});
+
+describe('quotations', () => {
+  const office = () => commercialHelpers(t, a);
+  async function sent(customerId: string, body: object = {}) {
+    const quote = await office().quotation(customerId, [{ description: 'New compressor', quantity: '2', unitPrice: '150' }], body);
+    return office().post<QuotationDetail>(`/api/v1/quotations/${quote.id}/send`, { version: quote.version });
+  }
+
+  it('are approved once by the customer, and only as they were sent', async () => {
+    const c = await newCustomer();
+    const hidden = await office().quotation(c.id, [{ description: 'Still being written' }]);
+    const first = await sent(c.id);
+    const list = await c.portal.get('/quotations');
+    expect(list.body.items).toMatchObject([{ id: first.id, status: 'sent', total: '300.000', canDecide: true }]);
+    expect((await c.portal.get(`/quotations/${hidden.id}`)).status).toBe(404);
+    const seen = (await c.portal.get(`/quotations/${first.id}`)).body;
+    expect(seen).toMatchObject({ revision: 1, lines: [{ description: 'New compressor', quantity: '2.000', net: '300.000' }] });
+
+    // The office changes the offer while the customer is reading it.
+    const revised = await office().post<QuotationDetail>(`/api/v1/quotations/${first.id}/revise`, { version: first.version });
+    expect((await c.portal.write(`/quotations/${first.id}/approve`, { version: seen.version })).status).not.toBe(200);
+    // A new offer needs a new date, so that an old one is never extended by accident.
+    expect(revised.revisions[0]!.validUntil).toBeNull();
+    const dated = await office().ok<QuotationDetail>(staff().patch(`/api/v1/quotations/${first.id}`)
+      .send({ version: revised.version, validUntil: calendarDay(5), lines: [office().line({ description: 'New compressor', quantity: '2', unitPrice: '150' })] }));
+    await office().post(`/api/v1/quotations/${first.id}/send`, { version: dated.version });
+    expect((await c.portal.write(`/quotations/${first.id}/approve`, { version: seen.version })).body.error.code).toBe('VERSION_CONFLICT');
+
+    const { version } = (await c.portal.get(`/quotations/${first.id}`)).body;
+    const key = randomUUID();
+    const answers = [
+      await c.portal.write(`/quotations/${first.id}/approve`, { version }, key),
+      await c.portal.write(`/quotations/${first.id}/approve`, { version }, key),
+    ];
+    expect(answers.map((r) => r.status)).toEqual([200, 200]);
+    expect(answers[0]!.body).toMatchObject({ status: 'approved', decidedByYou: true, canDecide: false, revision: 2 });
+    const late = await c.portal.write(`/quotations/${first.id}/reject`, { version: answers[0]!.body.version });
+    expect(late.body.error.code).toBe('ALREADY_DECIDED');
+
+    const staffView = await office().ok<QuotationDetail>(staff().get(`/api/v1/quotations/${first.id}`));
+    expect(staffView.revisions[0]).toMatchObject({ status: 'approved', decidedBy: 'customer' });
+    const audit = await staff().get('/api/v1/audit-log?limit=100');
+    const decisions = audit.body.items.filter((e: { entityId: string; action: string }) => e.entityId === first.id && e.action.endsWith('approved'));
+    expect(decisions).toMatchObject([{ actorType: 'customer', userId: null }]);
+
+    // What the customer agreed to is what the invoice says.
+    const draft = await office().post<{ id: string; version: number; total: string }>('/api/v1/invoices', { quotationId: first.id, dueOn: calendarDay(9) }, 201);
+    expect(draft.total).toBe('300.000');
+    expect((await c.portal.get(`/invoices/${draft.id}`)).status).toBe(404);
+    await office().issue(draft);
+    expect((await c.portal.get(`/invoices/${draft.id}`)).body).toMatchObject({
+      total: '300.000', balance: '300.000', lines: [{ description: 'New compressor', gross: '300.000' }],
+    });
+  });
+
+  it('can be rejected, and contracts can be seen', async () => {
+    const c = await newCustomer();
+    const quote = await sent(c.id);
+    const { version } = (await c.portal.get(`/quotations/${quote.id}`)).body;
+    expect((await c.portal.write(`/quotations/${quote.id}/reject`, { version })).body).toMatchObject({ status: 'rejected' });
+    const contract = await office().contract(c.id, { visitsTotal: 4 });
+    expect((await c.portal.get('/contracts')).body).toMatchObject([{ id: contract.id, visitsTotal: 4, visitsUsed: 0, state: 'active' }]);
   });
 });
 

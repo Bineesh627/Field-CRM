@@ -174,6 +174,22 @@ Status: **requirements and plan**. No control is implemented yet. Source: Revisi
 - **Not covered:** a forwarded or stolen link works until it expires or staff revoke it, and there is no
   second factor. Uploaded files shown in a report are not scanned for malware (G-24).
 
+### Commercial records as built (Phase 6)
+
+- Every new table has forced row-level security and keys that include the tenant. Tables that belong to a
+  customer or a job also carry the restrictive portal policy.
+- Append-only and fixed records are protected by triggers and missing grants, not only by the services.
+- Voiding, crediting, refunding and adjusting stock are separate permissions held by administrators only.
+  Nobody approves their own quotation, except an administrator, which is audited.
+- Money and stock commands lock what they change and carry an idempotency key. A payment provider's event
+  is stored under its own ID and can have only one effect.
+- An export needs the permission for its data as well as `report.export`, runs under the requester's
+  tenant, is audited when requested and when downloaded, and expires. Text cells that a spreadsheet
+  would run as a formula are made harmless.
+- The portal shows only issued invoices, sent quotations and the customer's own contracts. It never shows
+  drafts, office notes or purchase costs.
+- **Not covered:** there is no payment gateway, so no webhook signature is checked anywhere yet.
+
 ## 6. Still to be decided
 
 PO-14 to PO-17 (sign-in, MFA, signup, permissions), PO-06 and PO-07 (offline retention, GPS), PO-28 to PO-30 (operator access, retention and residency, AI data sharing).

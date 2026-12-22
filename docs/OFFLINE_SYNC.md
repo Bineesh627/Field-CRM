@@ -69,7 +69,7 @@ Keys are kept for at least 30 days and longer than the maximum offline period pl
 | Photo | Same attachment ID; `stored` only when the checksum matches | Photos only add, never overwrite |
 | Signature | Same attachment ID and checksum | If price or scope changed since signing, hold for supervisor |
 | Extra work | Same key | Customer approval applies only to the version shown |
-| Stock use (when inventory exists) | Same key | Would go negative: hold for the storekeeper |
+| Stock use | Same key and same use ID | Would go negative: hold for the storekeeper |
 
 **Not covered by the architecture**
 
@@ -150,6 +150,9 @@ Revocation needs a link between `sessions` and `user_devices`, which the schema 
 - **Damaged uploads** are repeated up to five times, then the worker is asked.
 - **Work for a supervisor.** When a job was cancelled, finished or reassigned, all its waiting work goes to
   the queue as one parcel with its files. The worker sees the decision and the note.
+- **Used parts** are not part of that parcel. The server still takes them for a finished or reassigned
+  job. If the van's books show too few, or the job was cancelled, the use is held for the storekeeper,
+  who takes it from stock or rejects it. The phone warns about a shortage but never refuses to record it.
 - **Background Sync** works in Chromium browsers. Elsewhere, including iOS, work is sent while the app is open.
 
 ### Test coverage
@@ -158,5 +161,6 @@ Revocation needs a link between `sessions` and `user_devices`, which the schema 
 | --- | --- |
 | The full scenario in a browser: offline, closed, reopened, answers lost, repeated syncs, one of each event | `e2e/field-offline.spec.ts` |
 | Section 9 against the real API, with lost requests, lost answers, damaged bytes, login pages and outages on every write | `tests/sync/offline.spec.ts` |
+| Used parts: lost answers, missing stock, a cancelled job | `tests/sync/parts.spec.ts` |
 | Repeated writes, device rules, permissions, review decisions | `tests/integration/field-sync.spec.ts` |
 | Database upgrade with waiting work; one person's connection | `apps/field-pwa/src/engine/*.test.ts` |

@@ -6,6 +6,7 @@ import { Button, Card, useAction, useI18n } from '../ui.js';
 
 const RETRYABLE = new Set([
   'TRANSITION_REQUIREMENTS_MISSING', 'JOB_ON_EXCEPTION', 'TRANSITION_NOT_ALLOWED', 'UPLOAD_REJECTED', 'FORBIDDEN',
+  'ITEM_ARCHIVED', 'LOCATION_ARCHIVED', 'NOT_FOUND',
 ]);
 
 /** The server refused something. Nothing is lost, and nothing goes on until the worker decides. */
@@ -54,9 +55,9 @@ export function ConflictCard({ view, op, onSign }: { view: JobView; op: Op; onSi
         {RETRYABLE.has(error.code) && (
           <Button variant="secondary" disabled={busy} onClick={() => act(() => field.act((c) => c.retry(op.id)))}>{t('conflict.retry')}</Button>
         )}
-        <Button variant="secondary" disabled={busy} onClick={() => act(() => field.act((c) => c.sendToSupervisor(op.jobId)))}>
+        {op.type !== 'stock_use' && (<Button variant="secondary" disabled={busy} onClick={() => act(() => field.act((c) => c.sendToSupervisor(op.jobId)))}>
           {t('conflict.supervisor')}
-        </Button>
+</Button>)}
         {sure ? (
           <span className="row">
             {t('conflict.discardSure')}

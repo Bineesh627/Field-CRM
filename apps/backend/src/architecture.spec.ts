@@ -18,13 +18,18 @@ const ALLOWED: Record<string, string[]> = {
   customers: ['audit'],
   assets: ['audit', 'customers'],
   workforce: ['audit', 'users'],
-  jobs: ['audit', 'customers', 'assets', 'users', 'workflows', 'workforce'],
+  inventory: ['audit'],
+  sla: ['audit'],
+  contracts: ['audit', 'customers', 'assets'],
+  billing: ['audit', 'customers'],
+  reports: ['audit'],
+  jobs: ['audit', 'customers', 'assets', 'users', 'workflows', 'workforce', 'contracts', 'inventory', 'sla'],
   crm: ['audit', 'users', 'customers', 'jobs'],
   imports: ['audit', 'customers', 'crm'],
   dashboard: [],
   devices: ['audit'],
   sync: ['audit', 'jobs', 'workflows'],
-  portal: ['audit', 'jobs'],
+  portal: ['audit', 'jobs', 'billing'],
 };
 
 describe('module boundaries', () => {

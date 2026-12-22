@@ -1,11 +1,12 @@
 /** Every endpoint the screens use. Screens call these; they never build a request themselves. */
 import type {
-  Asset, Attachment, Attendance, AuditEntry, Availability, Leave, Customer, CustomerDetail, DashboardSummary, Device, ExtraWork, FormResponse,
-  FormTemplate, Job, JobEvent, JobFeedback, JobType, Lead, LeadTimelineEntry, Page, PortalLink, Reading, RoleLabel,
-  ServiceRequest, Survey,
-  SyncReview, SyncReviewDetail, TaxRate, TenantSettings, UserSummary, Workflow,
+  Asset, Attachment, Attendance, AuditEntry, Availability, BusinessCalendar, Contract, ContractDetail, Leave, Customer, CustomerDetail,
+  DashboardSummary, Device, ExportJob, ExtraWork, FinanceReport, FormResponse, FormTemplate, Invoice, InvoiceDetail, Item, Job, JobEvent,
+  JobFeedback, JobSla, JobType, Lead, LeadTimelineEntry, OperationsReport, Page, PortalLink, PurchaseOrder, PurchaseOrderDetail, Quotation,
+  QuotationDetail, Reading, RoleLabel, SalesReport, ServiceRequest, SlaPolicy, StockLevel, StockLocation, StockMovement, StockReport,
+  StockReservation, StockUseHold, Survey, SyncReview, SyncReviewDetail, TaxRate, TechnicianMetrics, TenantSettings, UserSummary, Workflow,
 } from '@core-field/shared-types';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { api, apiBlob } from './client.js';
 import { type Params, useAll, useGet, useWrite, withParams } from './hooks.js';
 
@@ -71,11 +72,58 @@ export const useServiceRequests = (params: Params) =>
 export const useJobFeedback = (jobId: string, enabled: boolean) =>
   useGet<{ feedback: JobFeedback | null }>('job-feedback', enabled ? `${V1}/jobs/${jobId}/feedback` : null);
 
+/** Commercial records. */
+export const useQuotations = (params: Params, enabled = true) =>
+  useGet<Page<Quotation>>('quotations', enabled ? withParams(`${V1}/quotations`, params) : null);
+export const useQuotation = (id: string) => useGet<QuotationDetail>('quotations', at('quotations', id));
+export const useInvoices = (params: Params, enabled = true) =>
+  useGet<Page<Invoice>>('invoices', enabled ? withParams(`${V1}/invoices`, params) : null);
+export const useInvoice = (id: string) => useGet<InvoiceDetail>('invoices', at('invoices', id));
+export const useReminderRules = () => useGet<{ offsetDays: number[] }>('reminder-rules', `${V1}/payment-reminder-rules`);
+export const useContracts = (params: Params, enabled = true) =>
+  useGet<Page<Contract>>('contracts', enabled ? withParams(`${V1}/contracts`, params) : null);
+export const useContract = (id: string) => useGet<ContractDetail>('contracts', at('contracts', id));
+
+export const useItems = (params: Params, enabled = true) => useGet<Page<Item>>('items', enabled ? withParams(`${V1}/items`, params) : null);
+export const useStockLocations = () => useGet<StockLocation[]>('stock', `${V1}/stock-locations`);
+export const useStockLevels = (params: Params) => useGet<Page<StockLevel>>('stock', withParams(`${V1}/stock/levels`, params));
+export const useStockMovements = (params: Params) => useGet<Page<StockMovement>>('stock', withParams(`${V1}/stock/movements`, params));
+export const useReservations = (params: Params, enabled = true) =>
+  useGet<Page<StockReservation>>('stock', enabled ? withParams(`${V1}/stock/reservations`, params) : null);
+export const useStockHolds = (params: Params) => useGet<Page<StockUseHold>>('stock', withParams(`${V1}/stock/holds`, params));
+export const useOrders = (params: Params) => useGet<Page<PurchaseOrder>>('orders', withParams(`${V1}/purchase-orders`, params));
+export const useOrder = (id: string) => useGet<PurchaseOrderDetail>('orders', at('purchase-orders', id));
+
+/** Under "jobs" as well, because every change to a job can stop or start its clock. */
+export const useJobSla = (jobId: string) => useGet<{ sla: JobSla | null }>('jobs', at('sla/jobs', jobId));
+export const useSlaJobs = (params: Params) => useGet<Page<JobSla>>('jobs', withParams(`${V1}/sla/jobs`, params));
+export const useSlaPolicies = () => useGet<SlaPolicy[]>('sla', `${V1}/sla/policies`);
+export const useSlaCalendar = () => useGet<BusinessCalendar>('sla', `${V1}/sla/calendar`);
+
+/** Every write marks these as out of date, because any of them may have changed a figure. */
+const report = <T>(name: string) => (period: Params) => useGet<T>('reports', withParams(`${V1}/reports/${name}`, period));
+export const useOperationsReport = report<OperationsReport>('operations');
+export const usePersonalReport = report<TechnicianMetrics>('personal');
+export const useSalesReport = report<SalesReport>('sales');
+export const useFinanceReport = report<FinanceReport>('finance');
+export const useStockReport = report<StockReport>('stock');
+/** Looks again while a file is still being written. */
+export const useExports = (params: Params) => {
+  const path = withParams(`${V1}/exports`, params);
+  return useQuery({
+    queryKey: ['exports', path],
+    queryFn: () => api<Page<ExportJob>>('GET', path),
+    refetchInterval: (query) => (query.state.data?.items.some((e) => e.status === 'queued') ? 3000 : false),
+  });
+};
+export const downloadExport = (id: string) => apiBlob(`${V1}/exports/${id}/file`);
+
 export const useUsers = (enabled: boolean) => useGet<UserSummary[]>('users', enabled ? `${V1}/users` : null);
 export const useRoleLabels = (enabled: boolean) =>
   useGet<RoleLabel[]>('role-labels', enabled ? `${V1}/role-labels` : null);
 export const useSettings = () => useGet<TenantSettings>('settings', `${V1}/settings`);
 export const useTaxRates = () => useGet<TaxRate[]>('tax-rates', `${V1}/tax-rates`);
+export const useActiveTaxRates = () => useGet<TaxRate[]>('tax-rates', `${V1}/tax-rates/active`);
 
 export function useAuditLog(filter: Params) {
   return useInfiniteQuery({
@@ -168,6 +216,38 @@ export const commands = {
   updateSettings: (body: unknown) => patch('settings', body),
   createTaxRate: (body: unknown) => post('tax-rates', body),
   updateTaxRate: (id: string, body: unknown) => patch(`tax-rates/${id}`, body),
+  setReminderRules: (offsetDays: number[]) => put('payment-reminder-rules', { offsetDays }),
+
+  createDocument: (kind: 'quotation' | 'invoice', body: unknown) => post(`${kind}s`, body),
+  updateDocument: (kind: 'quotation' | 'invoice', id: string, body: unknown) => patch(`${kind}s/${id}`, body),
+  quotationStep: (id: string, step: 'send' | 'revise' | 'approve' | 'reject', body: unknown) => post(`quotations/${id}/${step}`, body),
+  invoiceStep: (id: string, step: 'issue' | 'discard' | 'void', body: unknown) => post(`invoices/${id}/${step}`, body),
+  recordPayment: (id: string, body: unknown) => post(`invoices/${id}/payments`, body),
+  refundPayment: (id: string, body: unknown) => post(`invoices/${id}/refunds`, body),
+  creditInvoice: (id: string, body: unknown) => post(`invoices/${id}/credit-notes`, body),
+  remindInvoice: (id: string) => post(`invoices/${id}/reminders`),
+
+  createContract: (body: unknown) => post('contracts', body),
+  updateContract: (id: string, body: unknown) => patch(`contracts/${id}`, body),
+  cancelContract: (id: string, body: unknown) => post(`contracts/${id}/cancel`, body),
+
+  createItem: (body: unknown) => post('items', body),
+  updateItem: (id: string, body: unknown) => patch(`items/${id}`, body),
+  archiveItem: (id: string, version: number, archived: boolean) => post(`items/${id}/${archived ? 'archive' : 'restore'}`, { version }),
+  createPlace: (body: unknown) => post('stock-locations', body),
+  updatePlace: (id: string, body: unknown) => patch(`stock-locations/${id}`, body),
+  moveStock: (kind: 'issue' | 'return' | 'use' | 'adjust', body: unknown) => post(`stock/${kind}`, body),
+  reserveStock: (body: unknown) => post('stock/reservations', body),
+  releaseReservation: (id: string) => post(`stock/reservations/${id}/release`),
+  resolveHold: (id: string, body: unknown) => post(`stock/holds/${id}/resolve`, body),
+  createOrder: (body: unknown) => post('purchase-orders', body),
+  cancelOrder: (id: string, version: number) => post(`purchase-orders/${id}/cancel`, { version }),
+  receiveGoods: (id: string, body: unknown) => post(`purchase-orders/${id}/receipts`, body),
+
+  createSlaPolicy: (body: unknown) => post('sla/policies', body),
+  updateSlaPolicy: (id: string, body: unknown) => patch(`sla/policies/${id}`, body),
+  setSlaCalendar: (body: unknown) => put('sla/calendar', body),
+  requestExport: (body: unknown) => post('exports', body),
 };
 
 export { useWrite };

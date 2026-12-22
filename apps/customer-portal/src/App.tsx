@@ -6,6 +6,7 @@ import { api, ApiFailure, onSessionEnded } from './api.js';
 import { PortalProvider, usePortal } from './context.js';
 import { InvoiceScreen, Invoices } from './pages/invoices.js';
 import { History, JobScreen, Overview, ReportScreen } from './pages/jobs.js';
+import { Contracts, Quotations, QuotationScreen } from './pages/quotations.js';
 import { Requests } from './pages/requests.js';
 import { Button } from './ui.js';
 
@@ -93,6 +94,8 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
       <nav className="tabs" aria-label={t('nav.main')}>
         <NavLink to="/" end>{t('nav.overview')}</NavLink>
         <NavLink to="/history">{t('nav.history')}</NavLink>
+        <NavLink to="/quotations">{t('nav.quotations')}</NavLink>
+        <NavLink to="/contracts">{t('nav.contracts')}</NavLink>
         <NavLink to="/invoices">{t('nav.invoices')}</NavLink>
         <NavLink to="/requests">{t('nav.requests')}</NavLink>
       </nav>
@@ -102,6 +105,9 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
           <Route path="/history" element={<History />} />
           <Route path="/jobs/:id" element={<JobScreen />} />
           <Route path="/jobs/:id/report" element={<ReportScreen />} />
+          <Route path="/quotations" element={<Quotations />} />
+          <Route path="/quotations/:id" element={<QuotationScreen />} />
+          <Route path="/contracts" element={<Contracts />} />
           <Route path="/invoices" element={<Invoices />} />
           <Route path="/invoices/:id" element={<InvoiceScreen />} />
           <Route path="/requests" element={<Requests />} />

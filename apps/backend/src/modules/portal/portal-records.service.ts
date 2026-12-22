@@ -7,10 +7,10 @@
  */
 import { Injectable } from '@nestjs/common';
 import type {
-  Page, PortalAsset, PortalExtraWork, PortalInvoice, PortalInvoiceDetail, PortalJob, PortalJobDetail,
-  PortalReport, PortalTimelineEntry,
+  InvoiceParty, Page, PortalAsset, PortalContract, PortalExtraWork, PortalInvoice, PortalInvoiceDetail, PortalJob,
+  PortalJobDetail, PortalLine, PortalQuotation, PortalQuotationDetail, PortalReport, PortalTimelineEntry,
 } from '@core-field/shared-types';
-import type { ExceptionKind, InvoiceState, StatusCategory } from '@core-field/validation';
+import type { ContractState, ExceptionKind, StatusCategory } from '@core-field/validation';
 import { sql } from 'kysely';
 import type { PortalPrincipal } from '../../kernel/auth/portal-token.js';
 import { Database, type Tx } from '../../kernel/database/database.js';
@@ -177,18 +177,71 @@ export class PortalRecordsService {
   async invoice(tx: Tx, who: PortalPrincipal, id: string): Promise<PortalInvoiceDetail> {
     const row = await invoiceQuery(tx, who).where('i.id', '=', id).executeTakeFirst();
     if (!row) throw notFound();
+    const lines = await tx.selectFrom('invoice_lines').selectAll()
+      .where('tenant_id', '=', who.tenantId).where('invoice_id', '=', id).orderBy('line_number').execute();
+    const taxes = await tx.selectFrom('invoice_line_taxes')
+      .select(['name', 'rate_percent', sql<string>`sum(amount)::numeric(14,3)`.as('amount')])
+      .where('tenant_id', '=', who.tenantId).where('invoice_id', '=', id)
+      .groupBy(['name', 'rate_percent']).orderBy('name').orderBy('rate_percent').execute();
     const payments = await tx.selectFrom('payments').select(['amount', 'method', 'paid_at'])
       .where('tenant_id', '=', who.tenantId).where('invoice_id', '=', id)
       .orderBy('paid_at').orderBy('id').execute();
+    const refunds = await tx.selectFrom('refunds').select(['amount', 'method', 'refunded_at'])
+      .where('tenant_id', '=', who.tenantId).where('invoice_id', '=', id).orderBy('number').execute();
+    const credits = await tx.selectFrom('credit_notes').select(['number', 'total', 'issued_at'])
+      .where('tenant_id', '=', who.tenantId).where('invoice_id', '=', id).orderBy('number').execute();
     return {
       ...invoiceView(row),
-      lines: row.lines as unknown[],
+      seller: (row.snapshot as { seller: InvoiceParty }).seller,
+      buyer: (row.snapshot as { buyer: InvoiceParty }).buyer,
+      notes: row.notes,
+      lines: lines.map(portalLine),
+      taxes: taxes.map((t) => ({ name: t.name, ratePercent: t.rate_percent, amount: t.amount })),
       subtotal: row.subtotal,
       tax: row.tax,
       roundingAdjustment: row.rounding_adjustment,
       priceIncludesTax: row.price_includes_tax,
       payments: payments.map((p) => ({ amount: p.amount, method: p.method, paidAt: p.paid_at.toISOString() })),
+      refunds: refunds.map((r) => ({ amount: r.amount, method: r.method, refundedAt: r.refunded_at.toISOString() })),
+      creditNotes: credits.map((c) => ({ number: String(c.number), total: c.total, issuedAt: c.issued_at.toISOString() })),
     };
+  }
+
+  async quotations(tx: Tx, who: PortalPrincipal, query: PageRequest): Promise<Page<PortalQuotation>> {
+    const { offset, fetch } = pageBounds(query);
+    const rows = await quotationQuery(tx, who).orderBy('r.sent_at', 'desc').orderBy('q.id').offset(offset).limit(fetch).execute();
+    return toPage(rows.map(quotationView), query);
+  }
+
+  /** The current revision only. Earlier ones no longer count. */
+  async quotation(tx: Tx, who: PortalPrincipal, id: string): Promise<PortalQuotationDetail> {
+    const row = await quotationQuery(tx, who).where('q.id', '=', id).executeTakeFirst();
+    if (!row) throw notFound();
+    const lines = await tx.selectFrom('quotation_lines').selectAll()
+      .where('tenant_id', '=', who.tenantId).where('quotation_id', '=', id).where('revision', '=', row.current_revision)
+      .orderBy('line_number').execute();
+    return {
+      ...quotationView(row), subtotal: row.subtotal, tax: row.tax, roundingAdjustment: row.rounding_adjustment,
+      priceIncludesTax: row.price_includes_tax, notes: row.notes, lines: lines.map(portalLine),
+    };
+  }
+
+  /** What was agreed and what is left of it. The price and the office's notes are not shown. */
+  async contracts(tx: Tx, who: PortalPrincipal): Promise<PortalContract[]> {
+    const rows = await tx.selectFrom('contracts as c').innerJoin('tenants as t', 't.id', 'c.tenant_id')
+      .select([
+        'c.id', 'c.number', 'c.name', 'c.starts_on', 'c.ends_on', 'c.visits_total', 'c.visits_used', 'c.next_visit_on',
+        sql<ContractState>`case when c.cancelled_at is not null then 'cancelled'
+          when c.ends_on < (now() at time zone t.timezone)::date then 'ended'
+          when c.visits_used >= c.visits_total then 'used_up'
+          when c.starts_on > (now() at time zone t.timezone)::date then 'upcoming' else 'active' end`.as('state'),
+      ])
+      .where('c.tenant_id', '=', who.tenantId).where('c.customer_id', '=', who.customerId)
+      .orderBy('c.ends_on', 'desc').orderBy('c.id').limit(100).execute();
+    return rows.map((c) => ({
+      id: c.id, number: String(c.number), name: c.name, startsOn: c.starts_on, endsOn: c.ends_on, visitsTotal: c.visits_total,
+      visitsUsed: c.visits_used, nextVisitOn: c.next_visit_on, state: c.state,
+    }));
   }
 }
 
@@ -311,31 +364,18 @@ function extraWorkView(row: Awaited<ReturnType<ReturnType<typeof extraWorkQuery>
 }
 
 /**
- * Issued invoices of the customer. What has been paid comes from the payment rows; the state is
- * worked out here and never taken from a client.
+ * Issued invoices of the customer. What is owed comes from the settlement view, which works it out
+ * from the payments, refunds and credit notes; it is never taken from a client.
  */
 function invoiceQuery(tx: Tx, who: PortalPrincipal) {
-  const paid = sql<string>`coalesce((select sum(p.amount) from payments p
-    where p.tenant_id = i.tenant_id and p.invoice_id = i.id), 0)`;
   return tx.selectFrom('invoices as i')
-    .innerJoin('tenants as t', 't.id', 'i.tenant_id')
-    .select([
-      'i.id', 'i.number', 'i.job_id', 'i.currency', 'i.total', 'i.status', 'i.due_on', 'i.issued_at',
-      'i.lines', 'i.subtotal', 'i.tax', 'i.rounding_adjustment', 'i.price_includes_tax',
-      sql<string>`${paid}::numeric(14,3)`.as('paid'),
-      sql<string>`case when i.status = 'void' or i.status = 'paid' then 0
-        else greatest(i.total - ${paid}, 0) end::numeric(14,3)`.as('balance'),
-      sql<InvoiceState>`case
-        when i.status = 'void' then 'void'
-        when i.status = 'paid' or ${paid} >= i.total then 'paid'
-        when i.due_on < (now() at time zone t.timezone)::date then 'overdue'
-        when ${paid} > 0 then 'part_paid'
-        else 'unpaid' end`.as('state'),
-    ])
+    .innerJoin('invoice_settlement as s', (join) => join.onRef('s.tenant_id', '=', 'i.tenant_id').onRef('s.invoice_id', '=', 'i.id'))
+    .selectAll('i')
+    .select(['s.paid', 's.refunded', 's.credited', 's.balance', 's.state'])
     .where('i.tenant_id', '=', who.tenantId)
     .where('i.customer_id', '=', who.customerId)
     // A draft is not yet a bill.
-    .where('i.issued_at', 'is not', null);
+    .where('i.document_status', 'in', ['issued', 'void']);
 }
 
 function invoiceView(row: Awaited<ReturnType<ReturnType<typeof invoiceQuery>['executeTakeFirstOrThrow']>>): PortalInvoice {
@@ -346,9 +386,55 @@ function invoiceView(row: Awaited<ReturnType<ReturnType<typeof invoiceQuery>['ex
     currency: row.currency,
     total: row.total,
     paid: row.paid,
+    refunded: row.refunded,
+    credited: row.credited,
     balance: row.balance,
     state: row.state,
     dueOn: row.due_on,
     issuedAt: row.issued_at!.toISOString(),
+  };
+}
+
+const portalLine = (l: {
+  description: string; quantity: string; unit_price: string; discount_amount: string; tax_name: string | null;
+  net_amount: string; tax_amount: string; gross_amount: string;
+}): PortalLine => ({
+  description: l.description, quantity: l.quantity, unitPrice: l.unit_price, discountAmount: l.discount_amount,
+  taxName: l.tax_name, net: l.net_amount, tax: l.tax_amount, gross: l.gross_amount,
+});
+
+/** What has been sent to the customer. A draft, or a revision being written, stays in the office. */
+function quotationQuery(tx: Tx, who: PortalPrincipal) {
+  return tx.selectFrom('quotations as q')
+    .innerJoin('tenants as t', 't.id', 'q.tenant_id')
+    .innerJoin('quotation_revisions as r', (join) => join.onRef('r.tenant_id', '=', 'q.tenant_id')
+      .onRef('r.quotation_id', '=', 'q.id').onRef('r.revision', '=', 'q.current_revision'))
+    .select([
+      'q.id', 'q.number', 'q.job_id', 'q.status', 'q.current_revision', 'q.version', 'r.currency', 'r.price_includes_tax',
+      'r.subtotal', 'r.tax', 'r.rounding_adjustment', 'r.total', 'r.valid_until', 'r.notes', 'r.sent_at', 'r.decided_at',
+      'r.decided_by_customer',
+      sql<boolean>`q.status = 'sent' and r.valid_until < (now() at time zone t.timezone)::date`.as('expired'),
+    ])
+    .where('q.tenant_id', '=', who.tenantId)
+    .where('q.customer_id', '=', who.customerId)
+    .where('q.status', '<>', 'draft');
+}
+
+function quotationView(row: Awaited<ReturnType<ReturnType<typeof quotationQuery>['executeTakeFirstOrThrow']>>): PortalQuotation {
+  return {
+    id: row.id,
+    number: String(row.number),
+    revision: row.current_revision,
+    jobId: row.job_id,
+    status: row.status as PortalQuotation['status'],
+    expired: row.expired,
+    currency: row.currency,
+    total: row.total,
+    validUntil: row.valid_until,
+    sentAt: row.sent_at!.toISOString(),
+    decidedAt: iso(row.decided_at),
+    decidedByYou: row.decided_by_customer !== null,
+    canDecide: row.status === 'sent' && !row.expired,
+    version: row.version,
   };
 }

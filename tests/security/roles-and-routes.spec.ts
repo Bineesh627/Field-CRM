@@ -101,19 +101,17 @@ describe('role matrix', () => {
     expect(rows.map(key).sort()).toEqual(ROLE_PERMISSIONS.map(key).sort());
   });
 
-  it('gives every role exactly its permissions on every protected route', async () => {
+  it.each(STAFF_ROLES)('gives %s exactly its permissions on every protected route', async (role) => {
     const protectedRoutes = routes.filter((r) => r.access?.kind === 'permission');
     expect(protectedRoutes.length).toBeGreaterThanOrEqual(13);
     for (const route of protectedRoutes) {
       const permission = route.access?.kind === 'permission' ? route.access.permission : '';
-      for (const role of STAFF_ROLES) {
-        const allowed = ROLE_PERMISSIONS.some((p) => p.role === role && p.permission === permission);
-        const response = await call(route, tokens.get(role));
-        const label = `${role} ${route.method} ${route.path}: ${response.status}`;
-        if (allowed) expect([401, 403], label).not.toContain(response.status);
-        else expect(response.status, label).toBe(403);
-        expect(response.status, label).toBeLessThan(500);
-      }
+      const allowed = ROLE_PERMISSIONS.some((p) => p.role === role && p.permission === permission);
+      const response = await call(route, tokens.get(role));
+      const label = `${role} ${route.method} ${route.path}: ${response.status}`;
+      if (allowed) expect([401, 403], label).not.toContain(response.status);
+      else expect(response.status, label).toBe(403);
+      expect(response.status, label).toBeLessThan(500);
     }
   });
 

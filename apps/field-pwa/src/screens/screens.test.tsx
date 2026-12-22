@@ -22,7 +22,7 @@ const server = (change: Partial<SyncJob> = {}) => ({
   id: 'j', number: '7', version: 3, status: { id: 's1', label: 'Working', category: 'in_progress' }, workflowId: 'w', formTemplateId: 'f',
   typeName: 'AC service', priority: 'normal', description: 'Clean it', startsAt: '2026-12-22T08:00:00Z', endsAt: null, exception: null,
   customer: { name: 'Harbour Offices', phone: null }, contact: null, site: null, asset: null, answers: {}, answersVersion: 0,
-  attachments: [], readings: [], extraWork: [], surveyed: false,
+  attachments: [], readings: [], extraWork: [], partsUsed: [], surveyed: false,
   scope: { description: 'Clean it', assetId: null, jobTypeId: 't', extraWork: [] }, ...change,
 }) as unknown as SyncJob;
 const local = (change: Partial<SyncJob> = {}, rest: Partial<LocalJob> = {}): LocalJob =>
@@ -36,7 +36,7 @@ const finish = op({ type: 'transition', payload: { fromStatusId: 's1', toStatusI
 function show(change: Partial<State>, path = '/jobs/j') {
   field.state = {
     ...field.state, phase: 'ready', online: true, outcome: 'ok', expired: false, jobs: [local()], ops: [], holds: [],
-    catalog: { workflows: [workflow], forms: [form], reviews: [] } as unknown as State['catalog'],
+    catalog: { workflows: [workflow], forms: [form], reviews: [], van: null } as unknown as State['catalog'],
     meta: { ...NEW_META, session: 'ok', lastSyncAt: Date.now() },
     profile: {
       tenantId: 't', userId: 'u', name: 'Sam', company: 'Acme', timezone: 'Asia/Dubai', currency: 'AED', currencyDecimals: 2,
@@ -131,5 +131,33 @@ describe('limits', () => {
     expect(screen.getByRole('alert').textContent).toContain('may no longer be used');
     expect(screen.queryByRole('button', { name: 'Sync now' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Save unsent work to a file' })).toBeTruthy();
+  });
+});
+
+describe('parts from the van', () => {
+  const van = {
+    locationId: 'v', name: 'Van 1',
+    items: [
+      { id: 'i1', sku: 'CAP', name: 'Capacitor', unit: 'piece', onHand: '2.000' }, { id: 'i2', sku: 'FAN', name: 'Fan', unit: 'piece', onHand: '0.000' },
+    ],
+  };
+  const catalog = { workflows: [workflow], forms: [form], reviews: [], van } as unknown as State['catalog'];
+
+  it('counts what waits on this phone, and warns without refusing', () => {
+    show({ catalog, ops: [op({ type: 'stock_use', payload: { itemId: 'i1', locationId: 'v', qty: '1', sku: 'CAP', name: 'Capacitor', unit: 'piece' } })] });
+    const part = screen.getByLabelText<HTMLSelectElement>('Part (left in the van)');
+    expect([...part.options].map((o) => o.text)).toEqual(['Choose', 'CAP Capacitor (1 piece)']);
+    fireEvent.change(part, { target: { value: 'i1' } });
+    expect(screen.queryByText(/should not have this many/)).toBeNull();
+    fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '2' } });
+    expect(screen.getByText(/should not have this many/)).toBeTruthy();
+    // Something the books say is not there can still be found and recorded.
+    fireEvent.change(screen.getByLabelText('Find a part'), { target: { value: 'fan' } });
+    expect([...part.options].map((o) => o.text)).toContain('FAN Fan (0 piece)');
+  });
+
+  it('are not offered to somebody without a van', () => {
+    show({});
+    expect(screen.queryByText('Parts used')).toBeNull();
   });
 });

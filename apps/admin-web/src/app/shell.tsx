@@ -1,6 +1,6 @@
 import type { Permission } from '@core-field/shared-types';
 import { Component, type ReactNode, useEffect, useState } from 'react';
-import { NavLink, Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { AssetDetail, AssetList } from '../features/assets.js';
 import { AuditHistory } from '../features/audit.js';
 import { Calendar } from '../features/calendar.js';
@@ -15,6 +15,12 @@ import { LeadDetail, LeadList } from '../features/leads.js';
 import { MapView } from '../features/map.js';
 import { ServiceRequestList } from '../features/portal.js';
 import { ReviewDetail, ReviewList } from '../features/reviews.js';
+import { ContractDetail, ContractList } from '../features/contracts.js';
+import { InvoiceDetail, InvoiceList } from '../features/invoices.js';
+import { QuotationDetail, QuotationList } from '../features/quotations.js';
+import { Exports, FinanceReport, OperationsReport, PersonalReport, SalesReport, StockReport } from '../features/reports.js';
+import { SlaClocks, SlaHours, SlaPolicies } from '../features/sla.js';
+import { HoldList, ItemList, LevelList, MovementList, OrderList, OrderView, PlaceList, ReservationList } from '../features/stock.js';
 import { AttendancePage, LeavePage, ShiftsPage } from '../features/workforce.js';
 import { Settings } from '../features/settings.js';
 import { Roles, StaffList } from '../features/staff.js';
@@ -29,8 +35,13 @@ interface Screen {
   element: ReactNode;
 }
 
+const REPORTS = [
+  ['/reports/operations', 'report.view.operations'], ['/reports/sales', 'report.view.sales'], ['/reports/finance', 'report.view.finance'],
+  ['/reports/stock', 'report.view.stock'], ['/reports/personal', 'report.view.personal'],
+] as const satisfies ReadonlyArray<readonly [string, Permission]>;
+
 /** Hiding a link is a convenience. The API checks the permission on every request. */
-const NAV: Array<{ to: string; label: MessageKey; permission?: Permission }> = [
+const NAV: Array<{ to: string; label: MessageKey; permission?: Permission | readonly Permission[] }> = [
   { to: '/', label: 'nav.dashboard' },
   { to: '/leads', label: 'nav.leads', permission: 'lead.view' },
   { to: '/customers', label: 'nav.customers', permission: 'customer.view' },
@@ -42,6 +53,12 @@ const NAV: Array<{ to: string; label: MessageKey; permission?: Permission }> = [
   { to: '/map', label: 'nav.map', permission: 'job.view' },
   { to: '/team/leave', label: 'nav.team', permission: 'staff.leave.request' },
   { to: '/reviews', label: 'nav.reviews', permission: 'sync.review' },
+  { to: '/sla', label: 'nav.sla', permission: 'sla.view' },
+  { to: '/quotations', label: 'nav.quotations', permission: 'quotation.view' },
+  { to: '/contracts', label: 'nav.contracts', permission: 'contract.view' },
+  { to: '/invoices', label: 'nav.invoices', permission: 'invoice.view' },
+  { to: '/stock', label: 'nav.stock', permission: 'inventory.view' },
+  { to: '/reports', label: 'nav.reports', permission: REPORTS.map(([, permission]) => permission) },
   { to: '/workflows', label: 'nav.workflows', permission: 'template.manage' },
   { to: '/staff', label: 'nav.staff', permission: 'user.view' },
   { to: '/settings', label: 'nav.settings', permission: 'settings.manage' },
@@ -66,6 +83,29 @@ const SCREENS: Screen[] = [
   { path: '/team/attendance', permission: 'staff.attendance.record', element: <AttendancePage /> },
   { path: '/reviews', permission: 'sync.review', element: <ReviewList /> },
   { path: '/reviews/:id', permission: 'sync.review', element: <ReviewDetail /> },
+  { path: '/sla', permission: 'sla.view', element: <SlaClocks /> },
+  { path: '/sla/policies', permission: 'sla.view', element: <SlaPolicies /> },
+  { path: '/sla/hours', permission: 'sla.view', element: <SlaHours /> },
+  { path: '/quotations', permission: 'quotation.view', element: <QuotationList /> },
+  { path: '/quotations/:id', permission: 'quotation.view', element: <QuotationDetail /> },
+  { path: '/contracts', permission: 'contract.view', element: <ContractList /> },
+  { path: '/contracts/:id', permission: 'contract.view', element: <ContractDetail /> },
+  { path: '/invoices', permission: 'invoice.view', element: <InvoiceList /> },
+  { path: '/invoices/:id', permission: 'invoice.view', element: <InvoiceDetail /> },
+  { path: '/stock', permission: 'inventory.view', element: <ItemList /> },
+  { path: '/stock/levels', permission: 'inventory.view', element: <LevelList /> },
+  { path: '/stock/movements', permission: 'inventory.view', element: <MovementList /> },
+  { path: '/stock/places', permission: 'inventory.view', element: <PlaceList /> },
+  { path: '/stock/reservations', permission: 'inventory.reserve', element: <ReservationList /> },
+  { path: '/stock/holds', permission: 'inventory.edit', element: <HoldList /> },
+  { path: '/stock/orders', permission: 'purchase_order.manage', element: <OrderList /> },
+  { path: '/stock/orders/:id', permission: 'purchase_order.manage', element: <OrderView /> },
+  { path: '/reports/operations', permission: 'report.view.operations', element: <OperationsReport /> },
+  { path: '/reports/sales', permission: 'report.view.sales', element: <SalesReport /> },
+  { path: '/reports/finance', permission: 'report.view.finance', element: <FinanceReport /> },
+  { path: '/reports/stock', permission: 'report.view.stock', element: <StockReport /> },
+  { path: '/reports/personal', permission: 'report.view.personal', element: <PersonalReport /> },
+  { path: '/reports/exports', permission: 'report.export', element: <Exports /> },
   { path: '/workflows', permission: 'template.manage', element: <WorkflowList /> },
   { path: '/workflows/:id', permission: 'template.manage', element: <WorkflowEditor /> },
   { path: '/job-types', permission: 'template.manage', element: <JobTypeList /> },
@@ -110,7 +150,7 @@ export function Shell() {
       <nav className="sidebar" aria-label={t('nav.main')} id="sidebar">
         <strong>{me.tenant.name}</strong>
         <ul>
-          {NAV.filter((item) => !item.permission || can(item.permission)).map((item) => (
+          {NAV.filter((item) => !item.permission || [item.permission].flat().some((p) => can(p))).map((item) => (
             <li key={item.to}><NavLink to={item.to} end={item.to === '/'}>{t(item.label)}</NavLink></li>
           ))}
         </ul>
@@ -136,6 +176,7 @@ export function Shell() {
           <Boundary key={pathname} fallback={<Notice message="state.crashed" />}>
             <Routes>
               <Route path="/" element={<Dashboard />} />
+              <Route path="/reports" element={<Navigate replace to={REPORTS.find(([, p]) => can(p))?.[0] ?? '/'} />} />
               {SCREENS.map((screen) => (
                 <Route
                   key={screen.path}

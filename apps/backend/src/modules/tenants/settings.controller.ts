@@ -12,7 +12,7 @@ import {
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
 import { IDEMPOTENCY_HEADER } from '@core-field/validation';
 import type { Response } from 'express';
-import { CurrentStaff, Meta, Requires } from '../../kernel/auth/access.js';
+import { Authenticated, CurrentStaff, Meta, Requires } from '../../kernel/auth/access.js';
 import type { Principal } from '../../kernel/auth/principal.js';
 import { Database } from '../../kernel/database/database.js';
 import { Idempotency } from '../../kernel/idempotency.js';
@@ -50,6 +50,12 @@ export class SettingsController {
   @Requires('settings.manage')
   taxRates(@CurrentStaff() staff: Principal) {
     return this.db.withTenant(staff.tenantId, (tx) => this.settings.listTaxRates(tx));
+  }
+
+  @Get('tax-rates/active')
+  @Authenticated()
+  activeTaxRates(@CurrentStaff() staff: Principal) {
+    return this.db.withTenant(staff.tenantId, (tx) => this.settings.activeTaxRates(tx));
   }
 
   @Post('tax-rates')

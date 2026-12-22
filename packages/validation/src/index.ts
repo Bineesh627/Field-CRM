@@ -122,6 +122,50 @@ export const AUDIT_ACTIONS = [
   'service_ticket.created',
   'service_ticket.updated',
   'job.feedback_received',
+  'item.created',
+  'item.updated',
+  'item.archived',
+  'item.restored',
+  'stock_location.created',
+  'stock_location.updated',
+  'stock.issued',
+  'stock.used',
+  'stock.returned',
+  'stock.adjusted',
+  'stock.reserved',
+  'stock.released',
+  'stock_use.held',
+  'stock_use.accepted',
+  'stock_use.rejected',
+  'purchase_order.created',
+  'purchase_order.cancelled',
+  'goods_receipt.created',
+  'contract.created',
+  'contract.updated',
+  'contract.cancelled',
+  'contract.visit_used',
+  'contract.visit_returned',
+  'quotation.created',
+  'quotation.updated',
+  'quotation.sent',
+  'quotation.revised',
+  'quotation.approved',
+  'quotation.rejected',
+  'invoice.created',
+  'invoice.updated',
+  'invoice.issued',
+  'invoice.voided',
+  'invoice.discarded',
+  'invoice.reminder_sent',
+  'payment.recorded',
+  'payment.refunded',
+  'credit_note.issued',
+  'sla_policy.created',
+  'sla_policy.updated',
+  'sla_calendar.updated',
+  'reminder_rules.updated',
+  'export.requested',
+  'export.downloaded',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 export const AUDIT_ENTITIES = [
@@ -146,6 +190,23 @@ export const AUDIT_ENTITIES = [
   'portal_link',
   'portal_session',
   'service_ticket',
+  'item',
+  'stock_location',
+  'stock_movement',
+  'stock_reservation',
+  'stock_use',
+  'purchase_order',
+  'goods_receipt',
+  'contract',
+  'quotation',
+  'invoice',
+  'payment',
+  'refund',
+  'credit_note',
+  'sla_policy',
+  'sla_calendar',
+  'reminder_rules',
+  'export',
 ] as const;
 
 /** A shift is time the person works, or a break inside it. */
@@ -194,4 +255,48 @@ export const TICKET_MOVES: Record<TicketStatus, readonly TicketStatus[]> = {
   resolved: ['in_progress', 'closed'],
   closed: [],
 };
-export type InvoiceState = 'unpaid' | 'part_paid' | 'paid' | 'overdue' | 'void';
+
+/** Commercial (Phase 6). Amounts and quantities are decimal strings, never floating point. */
+export const MONEY_PATTERN = /^\d{1,11}(\.\d{1,3})?$/;
+export const QUANTITY_PATTERN = /^\d{1,9}(\.\d{1,3})?$/;
+export const RATE_PATTERN = /^\d{1,3}(\.\d{1,4})?$/;
+export const MAX_DOCUMENT_LINES = 100;
+export const MAX_TAX_COMPONENTS = 6;
+
+export const QUOTATION_STATUSES = ['draft', 'sent', 'approved', 'rejected'] as const;
+export type QuotationStatus = (typeof QUOTATION_STATUSES)[number];
+/** The document itself. What has been paid is a separate question (ADR-020). */
+export type InvoiceDocument = 'draft' | 'issued' | 'void' | 'discarded';
+export const INVOICE_STATES = [
+  'draft', 'unpaid', 'part_paid', 'overdue', 'paid', 'credited', 'void', 'discarded',
+] as const;
+export type InvoiceState = (typeof INVOICE_STATES)[number];
+export const PAYMENT_METHODS = ['cash', 'bank_transfer', 'card', 'cheque', 'online', 'other'] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+export const STOCK_LOCATION_KINDS = ['head_office', 'van'] as const;
+export type StockLocationKind = (typeof STOCK_LOCATION_KINDS)[number];
+export const MOVEMENT_REASONS = ['grn', 'issue', 'use', 'return', 'adjust'] as const;
+export type MovementReason = (typeof MOVEMENT_REASONS)[number];
+export type ReservationStatus = 'reserved' | 'released' | 'consumed' | 'expired';
+export const PURCHASE_ORDER_STATUSES = ['ordered', 'partial', 'received', 'cancelled'] as const;
+export type PurchaseOrderStatus = (typeof PURCHASE_ORDER_STATUSES)[number];
+
+export const CONTRACT_STATES = ['upcoming', 'active', 'used_up', 'ended', 'cancelled'] as const;
+export type ContractState = (typeof CONTRACT_STATES)[number];
+
+export const SLA_TARGETS = ['response', 'resolution'] as const;
+export type SlaTarget = (typeof SLA_TARGETS)[number];
+export type SlaStatus = 'active' | 'paused' | 'met' | 'breached' | 'cancelled';
+
+export const EXPORT_KINDS = [
+  'invoices', 'invoice_lines', 'payments', 'credit_notes', 'quotations', 'jobs', 'stock_movements', 'stock_levels',
+] as const;
+export type ExportKind = (typeof EXPORT_KINDS)[number];
+export type ExportStatus = 'queued' | 'completed' | 'failed' | 'expired';
+export const MAX_EXPORT_ROWS = 50_000;
+/** The longest period one report or export may cover. */
+export const MAX_REPORT_DAYS = 366;
+/** KPI definitions (PO-27, documented defaults that the company has not yet confirmed). */
+export const REVISIT_WINDOW_DAYS = 30;
+export const ARRIVAL_TOLERANCE_MINUTES = 15;

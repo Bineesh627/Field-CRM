@@ -2,7 +2,11 @@
 import { applyDecorators } from '@nestjs/common';
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
+import { MONEY_PATTERN, QUANTITY_PATTERN, RATE_PATTERN } from '@core-field/validation';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsBoolean,
   IsEmail,
   IsIn,
@@ -16,6 +20,7 @@ import {
   MaxLength,
   Min,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 
 export interface Field {
@@ -85,6 +90,23 @@ export const Day = (options: Field = {}) =>
 
 export const Choice = (values: readonly string[], options: Field = {}) =>
   field(options, { enum: [...values] }, IsIn([...values]));
+
+const decimalText = (pattern: RegExp, example: string, positive: boolean, options: Field) =>
+  field(options, { type: String, example }, IsString(), Matches(pattern), ...(positive ? [Matches(/[1-9]/)] : []));
+
+/** Decimal strings, so no amount passes through floating point. */
+export const Money = (options: Field & { positive?: boolean } = {}) =>
+  decimalText(MONEY_PATTERN, '150.00', options.positive ?? false, options);
+export const Quantity = (options: Field & { zero?: boolean } = {}) =>
+  decimalText(QUANTITY_PATTERN, '2.5', !options.zero, options);
+export const RatePercent = (options: Field = {}) => decimalText(RATE_PATTERN, '5', false, options);
+
+/** A list of nested objects, each validated by its own class. */
+export const ListOf = (type: () => new () => object, min: number, max: number, options: Field = {}) =>
+  applyDecorators(
+    field(options, { type: [type()] }, IsArray(), ArrayMinSize(min), ArrayMaxSize(max), ValidateNested({ each: true })),
+    Type(type),
+  );
 
 /** Query strings arrive as text. */
 export class PageQuery {

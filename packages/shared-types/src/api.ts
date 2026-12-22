@@ -57,6 +57,7 @@ export interface TenantSettings {
   currencyDisplay: CurrencyDisplay;
   timezone: string;
   locale: string;
+  documentDetails: string | null;
 }
 
 export interface TaxRate {
@@ -65,6 +66,8 @@ export interface TaxRate {
   ratePercent: string;
   isDefault: boolean;
   active: boolean;
+  /** Empty for a rate that is a single tax. */
+  components: Array<{ name: string; ratePercent: string }>;
 }
 
 export interface RoleLabel {

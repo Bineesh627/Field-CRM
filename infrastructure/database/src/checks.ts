@@ -57,10 +57,42 @@ export const EXPECTED_API_GRANTS: Record<string, string> = {
   sync_review_files: 'SIU',
   portal_links: 'SIU',
   portal_sessions: 'SIUD',
-  invoices: 'S', // Phase 6 adds the staff writes
-  payments: 'S',
+  invoices: 'SIU',
+  payments: 'SI',
   service_tickets: 'SIU',
   job_feedback: 'SI',
+  tax_rate_components: 'SI',
+  items: 'SIU',
+  stock_locations: 'SIU',
+  stock_balances: 'S', // written only by the triggers on movements and reservations
+  stock_movements: 'SI',
+  stock_reservations: 'SIU',
+  stock_use_holds: 'SIU',
+  purchase_orders: 'SIU',
+  purchase_order_lines: 'SIU',
+  goods_receipts: 'SI',
+  goods_receipt_lines: 'SI',
+  contracts: 'SIU',
+  contract_assets: 'SID',
+  contract_visits: 'SIU',
+  quotations: 'SIU',
+  quotation_revisions: 'SIU',
+  quotation_lines: 'SID',
+  invoice_lines: 'SID',
+  invoice_line_taxes: 'SID',
+  credit_notes: 'SI',
+  credit_note_lines: 'SI',
+  refunds: 'SI',
+  payment_events: 'SI',
+  sla_policies: 'SIU',
+  business_hours: 'SID',
+  holidays: 'SID',
+  sla_escalation_rules: 'SIU',
+  job_sla_instances: 'SIU',
+  sla_escalations: 'SI',
+  payment_reminder_rules: 'SID',
+  invoice_reminders: 'SI',
+  export_jobs: 'SIU',
   pgmigrations: '',
 };
 
@@ -75,7 +107,11 @@ interface TableRow {
 }
 
 /** Tables that reach a customer without a customer_id or job_id column of their own. */
-const ALSO_CUSTOMER_DATA = new Set(['customers', 'payments']);
+const ALSO_CUSTOMER_DATA = new Set([
+  'customers', 'payments', 'quotation_revisions', 'quotation_lines', 'invoice_lines', 'invoice_line_taxes',
+  'credit_note_lines', 'refunds', 'payment_events', 'items', 'stock_locations', 'stock_balances',
+  'purchase_orders', 'purchase_order_lines', 'goods_receipts', 'goods_receipt_lines', 'export_jobs',
+]);
 
 interface PolicyRow {
   table: string;
@@ -223,6 +259,8 @@ export async function checkGrants(db: ClientBase): Promise<string[]> {
     ['cf_api', 'signup_tenant(text,text,text,text,text,text,text)', true],
     ['cf_api', 'list_tenant_ids()', false],
     ['cf_api', 'apply_tenant_rls()', false],
+    ['cf_api', 'change_stock_balance(uuid,uuid,uuid,numeric,numeric)', false],
+    ['public', 'change_stock_balance(uuid,uuid,uuid,numeric,numeric)', false],
     ['cf_worker', 'list_tenant_ids()', true],
     ['cf_ai', 'lookup_tenant(text)', false],
     ['cf_ai', 'signup_tenant(text,text,text,text,text,text,text)', false],

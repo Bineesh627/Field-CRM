@@ -175,7 +175,7 @@ export class Store {
   }
 
   async catalog(): Promise<Catalog> {
-    return (await this.one<Catalog>('sealed', 'catalog')) ?? { workflows: [], forms: [], reviews: [] };
+    return (await this.one<Catalog>('sealed', 'catalog')) ?? { workflows: [], forms: [], reviews: [], van: null };
   }
 
   async meta(): Promise<SyncMeta> {

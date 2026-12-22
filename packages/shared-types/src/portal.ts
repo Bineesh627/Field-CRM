@@ -1,7 +1,8 @@
 /** What the portal API and the portal screens exchange, and what staff see about it. */
 import type {
-  ExceptionKind, ExtraWorkStatus, InvoiceState, StatusCategory, TicketCategory, TicketStatus,
+  ContractState, ExceptionKind, ExtraWorkStatus, InvoiceState, PaymentMethod, StatusCategory, TicketCategory, TicketStatus,
 } from '@core-field/validation';
+import type { InvoiceParty, TaxAmount } from './commercial.js';
 
 export interface PortalMe {
   customerName: string;
@@ -99,6 +100,8 @@ export interface PortalInvoice {
   currency: string;
   total: string;
   paid: string;
+  refunded: string;
+  credited: string;
   balance: string;
   state: InvoiceState;
   dueOn: string | null;
@@ -106,12 +109,67 @@ export interface PortalInvoice {
 }
 
 export interface PortalInvoiceDetail extends PortalInvoice {
-  lines: unknown[];
+  seller: InvoiceParty;
+  buyer: InvoiceParty;
+  notes: string | null;
+  lines: PortalLine[];
+  taxes: TaxAmount[];
   subtotal: string;
   tax: string;
   roundingAdjustment: string;
   priceIncludesTax: boolean;
-  payments: Array<{ amount: string; method: string; paidAt: string }>;
+  payments: Array<{ amount: string; method: PaymentMethod; paidAt: string }>;
+  refunds: Array<{ amount: string; method: PaymentMethod; refundedAt: string }>;
+  creditNotes: Array<{ number: string; total: string; issuedAt: string }>;
+}
+
+export interface PortalLine {
+  description: string;
+  quantity: string;
+  unitPrice: string;
+  discountAmount: string;
+  taxName: string | null;
+  net: string;
+  tax: string;
+  gross: string;
+}
+
+export interface PortalQuotation {
+  id: string;
+  number: string;
+  revision: number;
+  jobId: string | null;
+  status: 'sent' | 'approved' | 'rejected';
+  expired: boolean;
+  currency: string;
+  total: string;
+  validUntil: string | null;
+  sentAt: string;
+  decidedAt: string | null;
+  decidedByYou: boolean;
+  canDecide: boolean;
+  version: number;
+}
+
+export interface PortalQuotationDetail extends PortalQuotation {
+  subtotal: string;
+  tax: string;
+  roundingAdjustment: string;
+  priceIncludesTax: boolean;
+  notes: string | null;
+  lines: PortalLine[];
+}
+
+export interface PortalContract {
+  id: string;
+  number: string;
+  name: string;
+  startsOn: string;
+  endsOn: string;
+  visitsTotal: number;
+  visitsUsed: number;
+  nextVisitOn: string | null;
+  state: ContractState;
 }
 
 export interface PortalTicket {

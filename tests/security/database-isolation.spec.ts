@@ -41,25 +41,14 @@ async function fillRemainingTables(tenant: TestTenant): Promise<void> {
   await fillPortalTables(tenant);
 }
 
-/** Phase 5 tables. The API may only read invoices and payments, so their owner writes those. */
+/** Phase 5 and 6 tables, all written by the API's own login. */
 async function fillPortalTables(tenant: TestTenant): Promise<void> {
   const t = tenant.id;
-  const owner = await connect(inject('database').migratorUrl);
-  await owner.query('BEGIN');
-  await owner.query(`SELECT set_config('app.tenant_id', $1, true)`, [t]);
-  const { rows } = await owner.query<{ id: string; customer_id: string }>('SELECT id, customer_id FROM jobs LIMIT 1');
-  const job = rows[0]!;
-  const invoice = await owner.query<{ id: string }>(
-    `INSERT INTO invoices (tenant_id,number,customer_id,job_id,currency,price_includes_tax,lines,subtotal,total,base_currency,base_total,issued_at)
-     VALUES ($1,1,$2,$3,'AED',false,'[]',100,100,'AED',100,now()) RETURNING id`,
-    [t, job.customer_id, job.id],
-  );
-  await owner.query(`INSERT INTO payments (tenant_id,invoice_id,amount,method) VALUES ($1,$2,10,'cash')`, [t, invoice.rows[0]!.id]);
-  await owner.query('COMMIT');
-  await owner.end();
-
   await api.query('BEGIN');
   await api.query(`SELECT set_config('app.tenant_id', $1, true)`, [t]);
+  const { rows } = await api.query<{ id: string; customer_id: string }>('SELECT id, customer_id FROM jobs LIMIT 1');
+  const job = rows[0]!;
+  await fillCommercialTables(tenant, job);
   const hash = () => createHash('sha256').update(randomUUID()).digest('hex');
   const link = await api.query<{ id: string }>(
     `INSERT INTO portal_links (tenant_id,customer_id,token_hash,expires_at,created_by)
@@ -81,6 +70,90 @@ async function fillPortalTables(tenant: TestTenant): Promise<void> {
     [t, job.id, job.customer_id],
   );
   await api.query('COMMIT');
+}
+
+async function fillCommercialTables(tenant: TestTenant, job: { id: string; customer_id: string }): Promise<void> {
+  const one = async (sql: string, values: unknown[]) => (await api.query(sql, values)).rows[0].id as string;
+  const t = tenant.id;
+  const me = tenant.adminId;
+  const rate = (await api.query('SELECT id FROM tax_rates LIMIT 1')).rows[0].id as string;
+  await api.query(`INSERT INTO tax_rate_components (tenant_id,tax_rate_id,position,name,rate_percent) VALUES ($1,$2,1,'P',5)`, [t, rate]);
+  const item = await one(`INSERT INTO items (tenant_id,sku,name) VALUES ($1,'S','I') RETURNING id`, [t]);
+  const store = await one(`INSERT INTO stock_locations (tenant_id,kind,name) VALUES ($1,'head_office','H') RETURNING id`, [t]);
+  const order = await one(`INSERT INTO purchase_orders (tenant_id,number,supplier,currency,created_by) VALUES ($1,1,'S','AED',$2) RETURNING id`, [t, me]);
+  const orderLine = await one(
+    `INSERT INTO purchase_order_lines (tenant_id,purchase_order_id,line_number,item_id,qty,unit_cost) VALUES ($1,$2,1,$3,9,1) RETURNING id`, [t, order, item]);
+  const receipt = await one(
+    `INSERT INTO goods_receipts (tenant_id,number,purchase_order_id,location_id,received_by) VALUES ($1,1,$2,$3,$4) RETURNING id`, [t, order, store, me]);
+  await api.query(`INSERT INTO goods_receipt_lines VALUES ($1,$2,$3,$4,$5,9)`, [t, receipt, order, orderLine, item]);
+  await api.query(
+    `INSERT INTO stock_movements (tenant_id,item_id,to_location,qty,reason,goods_receipt_id,actor_id) VALUES ($1,$2,$3,9,'grn',$4,$5)`,
+    [t, item, store, receipt, me]);
+  await api.query(
+    `INSERT INTO stock_reservations (tenant_id,item_id,stock_location_id,job_id,qty,created_by) VALUES ($1,$2,$3,$4,1,$5)`,
+    [t, item, store, job.id, me]);
+  await api.query(
+    `INSERT INTO stock_use_holds (id,tenant_id,item_id,location_id,job_id,qty,used_by,used_at) VALUES (gen_random_uuid(),$1,$2,$3,$4,1,$5,now())`,
+    [t, item, store, job.id, me]);
+
+  const asset = (await api.query('SELECT id FROM assets LIMIT 1')).rows[0].id as string;
+  const contract = await one(
+    `INSERT INTO contracts (tenant_id,number,customer_id,name,starts_on,ends_on,visits_total,currency,created_by)
+     VALUES ($1,1,$2,'C','2026-01-01','2026-12-31',4,'AED',$3) RETURNING id`, [t, job.customer_id, me]);
+  await api.query(`INSERT INTO contract_assets VALUES ($1,$2,$3,$4)`, [t, contract, job.customer_id, asset]);
+  await api.query(
+    `INSERT INTO contract_visits (tenant_id,contract_id,customer_id,job_id,visit_on) VALUES ($1,$2,$3,$4,'2026-02-01')`,
+    [t, contract, job.customer_id, job.id]);
+  const quote = await one(`INSERT INTO quotations (tenant_id,number,customer_id,created_by) VALUES ($1,1,$2,$3) RETURNING id`, [t, job.customer_id, me]);
+  await api.query(
+    `INSERT INTO quotation_revisions (tenant_id,quotation_id,revision,currency,price_includes_tax,subtotal,total,created_by)
+     VALUES ($1,$2,1,'AED',false,100,100,$3)`, [t, quote, me]);
+  await api.query(
+    `INSERT INTO quotation_lines (tenant_id,quotation_id,revision,line_number,description,quantity,unit_price,net_amount,tax_amount,gross_amount)
+     VALUES ($1,$2,1,1,'L',1,100,100,0,100)`, [t, quote]);
+
+  const invoice = async () => {
+    const id = await one(
+      `INSERT INTO invoices (tenant_id,customer_id,job_id,currency,price_includes_tax,subtotal,tax,total,base_currency,base_total,due_on,created_by)
+       VALUES ($1,$2,$3,'AED',false,100,5,105,'AED',105,'2099-01-01',$4) RETURNING id`, [t, job.customer_id, job.id, me]);
+    const line = await one(
+      `INSERT INTO invoice_lines (tenant_id,invoice_id,line_number,description,quantity,unit_price,net_amount,tax_amount,gross_amount)
+       VALUES ($1,$2,1,'L',1,100,100,5,105) RETURNING id`, [t, id]);
+    await api.query(`INSERT INTO invoice_line_taxes VALUES ($1,$2,$3,1,'P',5,5)`, [t, id, line]);
+    return { id, line };
+  };
+  // One stays a draft and one is issued.
+  await invoice();
+  const { id, line } = await invoice();
+  await api.query(
+    `UPDATE invoices SET document_status = 'issued', number = 1, issued_at = now(), issued_by = $2, snapshot = '{}' WHERE id = $1`, [id, me]);
+  const payment = await one(`INSERT INTO payments (tenant_id,number,invoice_id,amount,method) VALUES ($1,1,$2,10,'cash') RETURNING id`, [t, id]);
+  await api.query(
+    `INSERT INTO refunds (tenant_id,number,invoice_id,payment_id,amount,method,reason,refunded_by) VALUES ($1,1,$2,$3,1,'cash','r',$4)`,
+    [t, id, payment, me]);
+  const credit = await one(
+    `INSERT INTO credit_notes (tenant_id,number,invoice_id,customer_id,currency,reason,subtotal,tax,total,issued_by)
+     VALUES ($1,1,$2,$3,'AED','r',10,0.5,10.5,$4) RETURNING id`, [t, id, job.customer_id, me]);
+  await api.query(`INSERT INTO credit_note_lines VALUES ($1,$2,$3,$4,0.1,10,0.5,10.5,'[]')`, [t, credit, id, line]);
+  await api.query(
+    `INSERT INTO payment_events (tenant_id,provider,event_key,provider_payment_id,amount,currency,outcome) VALUES ($1,'p','e','x',1,'AED','needs_review')`, [t]);
+
+  const policy = await one(
+    `INSERT INTO sla_policies (tenant_id,name,priority,response_minutes,resolution_minutes) VALUES ($1,'P','low',1,2) RETURNING id`, [t]);
+  await api.query(`INSERT INTO business_hours VALUES ($1,1,480,1020)`, [t]);
+  await api.query(`INSERT INTO holidays VALUES ($1,'2026-12-02','H')`, [t]);
+  const rule = await one(
+    `INSERT INTO sla_escalation_rules (tenant_id,sla_policy_id,target,threshold_percent,notify_role) VALUES ($1,$2,'response',50,'supervisor') RETURNING id`, [t, policy]);
+  const clock = await one(
+    `INSERT INTO job_sla_instances (tenant_id,job_id,sla_policy_id,snapshot,started_at,response_due_at,resolution_due_at)
+     VALUES ($1,$2,$3,'{}',now(),now(),now()) RETURNING id`, [t, job.id, policy]);
+  await api.query(
+    `INSERT INTO sla_escalations (tenant_id,sla_instance_id,job_id,rule_id,target,threshold_percent) VALUES ($1,$2,$3,$4,'response',50)`, [t, clock, job.id, rule]);
+  await api.query(`INSERT INTO payment_reminder_rules VALUES ($1,7)`, [t]);
+  await api.query(
+    `INSERT INTO invoice_reminders (tenant_id,invoice_id,customer_id,offset_days,sent_to) VALUES ($1,$2,$3,7,'x@x.example')`, [t, id, job.customer_id]);
+  await api.query(
+    `INSERT INTO export_jobs (tenant_id,kind,from_day,to_day,requested_by) VALUES ($1,'jobs','2026-01-01','2026-01-31',$2)`, [t, me]);
 }
 
 /** Phase 2 tables. Signup already filled the workflows, forms, job types and transitions. */
@@ -171,7 +244,7 @@ describe('row-level security under the API login', () => {
   });
 
   it('has data for both tenants in every tenant table', async () => {
-    expect(tables.length).toBeGreaterThanOrEqual(38);
+    expect(tables.length).toBeGreaterThanOrEqual(70);
     for (const tenant of [a, b]) {
       await inTenant(api, tenant.id, async () => {
         for (const table of tables) {
@@ -237,12 +310,13 @@ describe('row-level security under the API login', () => {
           [table],
         );
         const list = columns.rows.map((c) => c.name).join(', ');
-        // Copy one of A's own rows and relabel it as B's.
+        // Copy one of A's own rows and relabel it as B's. An invoice is copied as a draft, since a rule
+        // refuses any other before the isolation policy is reached.
         const state = await sqlState(
           api,
           `INSERT INTO ${table} (${list})
            SELECT ${list} FROM jsonb_populate_record(NULL::${table},
-             (SELECT to_jsonb(x) FROM ${table} x LIMIT 1) || jsonb_build_object('tenant_id', $1::text))`,
+             (SELECT to_jsonb(x) FROM ${table} x LIMIT 1) || jsonb_build_object('tenant_id', $1::text, 'document_status', 'draft'))`,
           [b.id],
         );
         expect(state, table).toBe(INSUFFICIENT_PRIVILEGE);
@@ -299,6 +373,7 @@ describe('row-level security under the API login', () => {
       customer: (await api.query('SELECT id FROM customers LIMIT 1')).rows[0].id,
       job: (await api.query('SELECT id FROM jobs LIMIT 1')).rows[0].id,
       lead: (await api.query('SELECT id FROM leads LIMIT 1')).rows[0].id,
+      item: (await api.query('SELECT id FROM items LIMIT 1')).rows[0].id,
     }));
     await inTenant(api, a.id, async () => {
       const own = (await api.query('SELECT id FROM jobs LIMIT 1')).rows[0].id;
@@ -326,6 +401,22 @@ describe('row-level security under the API login', () => {
            VALUES ($1,99,$2,'service','s','d')`,
           [a.id, theirs.customer],
         ],
+        [
+          `INSERT INTO invoices (tenant_id,customer_id,currency,price_includes_tax,subtotal,total,base_currency,base_total,created_by)
+           VALUES ($1,$2,'AED',false,1,1,'AED',1,$3)`,
+          [a.id, theirs.customer, a.adminId],
+        ],
+        [`INSERT INTO quotations (tenant_id,number,customer_id,created_by) VALUES ($1,99,$2,$3)`, [a.id, theirs.customer, a.adminId]],
+        [
+          `INSERT INTO contracts (tenant_id,number,customer_id,name,starts_on,ends_on,visits_total,currency,created_by)
+           VALUES ($1,99,$2,'C','2026-01-01','2026-12-31',4,'AED',$3)`,
+          [a.id, theirs.customer, a.adminId],
+        ],
+        [
+          `INSERT INTO stock_movements (tenant_id,item_id,to_location,qty,reason,note,actor_id)
+           SELECT $1, $2, id, 1, 'adjust', 'x', $3 FROM stock_locations LIMIT 1`,
+          [a.id, theirs.item, a.adminId],
+        ],
       ];
       for (const [text, values] of cases) {
         expect(await sqlState(api, text, values), text).toBe(FOREIGN_KEY);
@@ -351,9 +442,15 @@ describe('row-level security under the API login', () => {
         'DELETE FROM customers',
         'UPDATE job_feedback SET rating = 1',
         'DELETE FROM job_feedback',
-        // Staff create these in Phase 6; until then nothing the API runs may change them.
-        'UPDATE invoices SET total = total',
+        'DELETE FROM invoices',
         'UPDATE payments SET amount = amount',
+        'DELETE FROM payments',
+        'UPDATE refunds SET amount = amount',
+        'UPDATE credit_notes SET total = total',
+        'UPDATE stock_movements SET qty = qty',
+        'UPDATE stock_balances SET on_hand = on_hand',
+        'DELETE FROM quotation_revisions',
+        'UPDATE sla_escalations SET threshold_percent = threshold_percent',
         'DELETE FROM portal_links',
       ]) {
         expect(await sqlState(api, statement), statement).toBe(INSUFFICIENT_PRIVILEGE);

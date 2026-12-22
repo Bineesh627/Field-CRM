@@ -1,11 +1,12 @@
 import type { TaxRate, TenantSettings } from '@core-field/shared-types';
+import { MAX_TAX_COMPONENTS } from '@core-field/validation';
 import { useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { commands, useSettings, useTaxRates, useWrite } from '../api/resources.js';
+import { commands, useReminderRules, useSettings, useTaxRates, useWrite } from '../api/resources.js';
 import { useAuth } from '../app/session.js';
 import { useI18n } from '../i18n/index.js';
 import {
-  ActionForm, Badge, Button, Card, Checkbox, DataTable, ErrorNote, Field, Loaded, Ltr, PageHeader, Select, Tabs,
+  ActionForm, Badge, Button, Card, Checkbox, DataTable, ErrorNote, Field, Loaded, Ltr, PageHeader, Select, Tabs, TextArea,
 } from '../ui/index.js';
 
 type Section = 'company' | 'tax' | 'localization';
@@ -22,13 +23,13 @@ export function Settings({ section }: { section: Section }) {
         tab('/settings', 'settings.company'), tab('/settings/tax', 'settings.tax'), tab('/settings/localization', 'settings.localization'),
       ]} />
       <Loaded query={settings}>{(data) => <SettingsForm key={section} section={section} settings={data} />}</Loaded>
-      {section === 'tax' && <TaxRates />}
+      {section === 'tax' && <><TaxRates /><ReminderRules /></>}
     </>
   );
 }
 
 const KEYS: Record<Section, Array<keyof TenantSettings>> = {
-  company: ['name'],
+  company: ['name', 'documentDetails'],
   tax: ['currency', 'currencyDecimals', 'currencyDisplay', 'priceIncludesTax', 'roundingMode', 'roundingLevel', 'cashIncrement'],
   localization: ['timezone', 'locale'],
 };
@@ -55,6 +56,7 @@ function SettingsForm({ section, settings }: { section: Section; settings: Tenan
         {section === 'company' && (
           <>
             <Field label={t('signup.company')} required maxLength={200} value={form.name} onChange={(e) => set('name', e.target.value)} />
+            <TextArea label={t('settings.documentDetails')} hint={t('settings.documentDetailsHint')} rows={5} maxLength={2000} value={form.documentDetails ?? ''} onChange={(e) => set('documentDetails', e.target.value || null)} />
             <p className="hint">{t('signup.slug')}: <Ltr>{form.slug}</Ltr></p>
           </>
         )}
@@ -104,6 +106,8 @@ function TaxRates() {
   const rates = useTaxRates();
   const write = useWrite(['tax-rates']);
   const [form, setForm] = useState({ name: '', ratePercent: '', isDefault: false });
+  const [parts, setParts] = useState<Array<{ name: string; ratePercent: string }>>([]);
+  const setPart = (i: number, changes: object) => setParts(parts.map((p, n) => (n === i ? { ...p, ...changes } : p)));
   return (
     <Card title={t('settings.taxRates')}>
       <ErrorNote error={write.error} />
@@ -111,7 +115,7 @@ function TaxRates() {
         {(rows) => (
           <DataTable<TaxRate> caption={t('settings.taxRates')} rows={rows} rowKey={(r) => r.id} columns={[
             { header: t('settings.taxName'), cell: (r) => <bdi>{r.name}</bdi> },
-            { header: t('settings.rate'), cell: (r) => <Ltr>{r.ratePercent}</Ltr> },
+            { header: t('settings.rate'), cell: (r) => <><Ltr>{r.ratePercent}</Ltr>{r.components.map((c) => <div key={c.name} className="hint"><bdi>{c.name}</bdi> <Ltr>{c.ratePercent}</Ltr></div>)}</> },
             { header: t('common.status'), cell: (r) => <Badge tone={r.active ? 'ok' : 'neutral'}>{t(!r.active ? 'common.inactive' : r.isDefault ? 'settings.default' : 'common.active')}</Badge> },
             {
               header: t('common.actions'),
@@ -127,15 +131,49 @@ function TaxRates() {
       </Loaded>
       <h3>{t('settings.addRate')}</h3>
       <ActionForm submit={t('settings.addRate')} onSubmit={async () => {
-        await write.mutateAsync(commands.createTaxRate(form));
+        await write.mutateAsync(commands.createTaxRate({ ...form, ...(parts.length ? { components: parts } : {}) }));
+        setParts([]);
         setForm({ name: '', ratePercent: '', isDefault: false });
       }}>
         <div className="pair">
           <Field label={t('settings.taxName')} required maxLength={100} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           <Field label={t('settings.rate')} dir="ltr" inputMode="decimal" pattern="\d{1,3}(\.\d{1,4})?" required value={form.ratePercent} onChange={(e) => setForm({ ...form, ratePercent: e.target.value })} />
         </div>
+        {parts.map((part, i) => (
+          <div key={i} className="pair">
+            <Field label={t('settings.partName', { n: i + 1 })} required maxLength={100} value={part.name} onChange={(e) => setPart(i, { name: e.target.value })} />
+            <Field label={t('settings.partRate', { n: i + 1 })} dir="ltr" inputMode="decimal" pattern="\d{1,3}(\.\d{1,4})?" required value={part.ratePercent} onChange={(e) => setPart(i, { ratePercent: e.target.value })} />
+          </div>
+        ))}
+        <p className="hint">{t('settings.partsHint')}</p>
+        <div className="form-actions">
+          {parts.length < MAX_TAX_COMPONENTS && <Button variant="secondary" onClick={() => setParts([...parts, { name: '', ratePercent: '' }])}>{t('settings.addPart')}</Button>}
+          {parts.length > 0 && <Button variant="secondary" onClick={() => setParts(parts.slice(0, -1))}>{t('settings.removePart')}</Button>}
+        </div>
         <Checkbox label={t('settings.default')} checked={form.isDefault} onChange={(e) => setForm({ ...form, isDefault: e.target.checked })} />
       </ActionForm>
     </Card>
+  );
+}
+
+function ReminderRules() {
+  const { t } = useI18n();
+  const rules = useReminderRules();
+  return (
+    <Card title={t('settings.reminders')}>
+      <p className="hint">{t('settings.remindersHint')}</p>
+      <Loaded query={rules}>{(data) => <ReminderForm key={data.offsetDays.join()} days={data.offsetDays} />}</Loaded>
+    </Card>
+  );
+}
+
+function ReminderForm({ days }: { days: number[] }) {
+  const { t } = useI18n();
+  const write = useWrite(['reminder-rules']);
+  const [text, setText] = useState(days.join(', '));
+  return (
+    <ActionForm submit={t('common.save')} onSubmit={() => write.mutateAsync(commands.setReminderRules([...new Set(text.split(/[,،\s]+/).filter(Boolean).map(Number))]))}>
+      <Field label={t('settings.reminderDays')} hint={t('settings.reminderDaysHint')} dir="ltr" pattern="[-0-9,،\s]*" value={text} onChange={(e) => setText(e.target.value)} />
+    </ActionForm>
   );
 }

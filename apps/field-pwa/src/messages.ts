@@ -131,6 +131,14 @@ export const MESSAGES = {
   'reading.value': ['Value', 'القيمة'],
   'reading.unit': ['Unit', 'الوحدة'],
 
+  'parts.title': ['Parts used', 'القطع المستخدمة'],
+  'parts.search': ['Find a part', 'البحث عن قطعة'],
+  'parts.item': ['Part (left in the van)', 'القطعة (المتبقي في المركبة)'],
+  'parts.qty': ['Quantity', 'الكمية'],
+  'parts.use': ['Add used part', 'إضافة قطعة مستخدمة'],
+  'parts.short': ['The van should not have this many. It is recorded, and the storekeeper will check.', 'لا يُفترض وجود هذه الكمية في المركبة. ستُسجل وسيراجعها أمين المستودع.'],
+  'parts.held': ['With the storekeeper', 'لدى أمين المستودع'],
+
   'extra.title': ['Extra work', 'أعمال إضافية'],
   'extra.hint': ['The office decides about each request.', 'يبتّ المكتب في كل طلب.'],
   'extra.description': ['What is needed', 'ما المطلوب'],
@@ -185,6 +193,7 @@ export const MESSAGES = {
   'op.signature': ['Signature', 'التوقيع'],
   'op.reading': ['Reading', 'قراءة'],
   'op.extra_work': ['Extra work', 'أعمال إضافية'],
+  'op.stock_use': ['Used part', 'قطعة مستخدمة'],
   'op.survey': ['Survey', 'الاستبيان'],
 
   'conflict.title': ['This needs your decision', 'هذا يحتاج إلى قرارك'],
@@ -205,6 +214,10 @@ export const MESSAGES = {
   'conflict.JOB_ON_EXCEPTION': ['The office has to resolve an exception first.', 'على المكتب معالجة الاستثناء أولاً.'],
   'conflict.TRANSITION_NOT_ALLOWED': ['This step is no longer allowed.', 'لم تعد هذه الخطوة مسموحة.'],
   'conflict.TRANSITION_REQUIREMENTS_MISSING': ['The office needs something more for this step.', 'يحتاج المكتب إلى شيء آخر لهذه الخطوة.'],
+  'conflict.ITEM_ARCHIVED': ['The office no longer uses this part. Ask them about it.', 'لم يعد المكتب يستخدم هذه القطعة. استفسر منه عنها.'],
+  'conflict.LOCATION_ARCHIVED': ['Your van is no longer in use for stock. Ask the office.', 'لم تعد مركبتك مستخدمة للمخزون. تواصل مع المكتب.'],
+  'conflict.NOT_FOUND': ['The office no longer has this. Ask them about it.', 'لم يعد هذا موجودًا لدى المكتب. استفسر منه.'],
+  'conflict.FORBIDDEN': ['You may no longer do this. Ask the office.', 'لم يعد مسموحًا لك بذلك. تواصل مع المكتب.'],
   'conflict.UPLOAD_REJECTED': ['The file kept arriving damaged.', 'وصل الملف تالفاً عدة مرات.'],
   'conflict.FILE_LOST': ['The file can no longer be read on this phone.', 'لم يعد بالإمكان قراءة الملف على هذا الهاتف.'],
 
@@ -235,6 +248,8 @@ export const MESSAGES = {
   'error.NOT_FIELD_ROLE': ['This app is for field staff. Your role has no field work.', 'هذا التطبيق للموظفين الميدانيين، ودورك لا يشمل العمل الميداني.'],
   'error.SESSION_BLOCKED': ['This phone may no longer record work.', 'لم يعد مسموحاً بتسجيل العمل على هذا الهاتف.'],
   'error.WINDOW_EXPIRED': ['Connect to the internet before you go on.', 'اتصل بالإنترنت قبل المتابعة.'],
+  'error.QUANTITY': ['Give a quantity above zero, with at most three decimals.', 'أدخل كمية أكبر من صفر وبثلاثة منازل عشرية كحد أقصى.'],
+  'error.CHOOSE_PART': ['Choose a part first.', 'اختر قطعة أولًا.'],
   'error.JOB_GONE': ['This job is no longer assigned to you.', 'لم يعد هذا العمل مسنداً إليك.'],
   'error.JOB_FINISHED': ['This job is finished.', 'هذا العمل منتهٍ.'],
   'error.COMPLETION_WAITING': ['Undo the completion first.', 'تراجع عن إنهاء العمل أولاً.'],

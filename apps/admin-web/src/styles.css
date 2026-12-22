@@ -52,6 +52,11 @@ main { padding: 1.25rem; max-width: 90rem; }
 dl.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.35rem 1rem; margin: 0; }
 dl.facts dt { color: var(--muted); }
 dl.facts dd { margin: 0; overflow-wrap: anywhere; }
+dl.facts .fact { display: contents; }
+dl.totals { margin-block-start: 0.75rem; justify-content: end; grid-template-columns: max-content max-content; }
+.lines { white-space: pre-line; margin: 0.25rem 0; }
+.stat b.amount { font-size: 1.3rem; }
+details.card summary { cursor: pointer; font-weight: 600; }
 .plain { list-style: none; margin: 0; padding: 0; }
 .plain > li { padding: 0.6rem 0; border-block-end: 1px solid var(--line); }
 .plain > li:last-child { border-block-end: 0; }

@@ -12,7 +12,10 @@ import { useI18n } from '../i18n/index.js';
 import {
   ActionForm, Badge, Button, Card, Checkbox, Dialog, Empty, ErrorNote, Field, Loaded, Ltr, PageHeader, Select, TextArea,
 } from '../ui/index.js';
+import { MoneyCard } from './quotations.js';
+import { JobSlaCard } from './sla.js';
 import { AssignDialog, isOpen, JobDialog, saveFile, StatusBadge, usePeople } from './shared.js';
+import { JobStockCard } from './stock.js';
 
 export function JobDetail() {
   const { id = '' } = useParams();
@@ -39,10 +42,13 @@ function JobView({ job }: { job: Job }) {
         {can('execution.view') && <><Execution job={job} /><SiteRecords job={job} /></>}
         {can('extra_work.view') && <ExtraWorkCard job={job} />}
         {can('execution.view') && <FeedbackCard job={job} />}
+        {can('inventory.view') && <JobStockCard jobId={job.id} open={isOpen(job)} />}
+        <MoneyCard customer={[job.customerId, job.customerName ?? '']} jobId={job.id} />
         <History job={job} />
       </div>
       <div>
         <Progress job={job} />
+        {can('sla.view') && <JobSlaCard jobId={job.id} />}
         <Technicians job={job} />
       </div>
     </div>
@@ -66,6 +72,7 @@ function Summary({ job }: { job: Job }) {
         <dd>{job.startsAt && job.endsAt ? <>{formatDateTime(job.startsAt)} – {formatDateTime(job.endsAt)}</> : t('job.unscheduled')}</dd>
         <dt>{t('job.priority')}</dt><dd>{t(`priority.${job.priority}`)}</dd>
         <dt>{t('common.description')}</dt><dd dir="auto">{job.description ?? '—'}</dd>
+        {job.contractId && can('contract.view') && (<><dt>{t('job.contract')}</dt><dd><Link to={`/contracts/${job.contractId}`}>{t('common.open')}</Link></dd></>)}
         {job.cancellationReason && (<><dt>{t('common.reason')}</dt><dd dir="auto">{job.cancellationReason}</dd></>)}
       </dl>
       {editing && <JobDialog job={job} onClose={() => setEditing(false)} />}

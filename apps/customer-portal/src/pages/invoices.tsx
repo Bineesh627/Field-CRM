@@ -6,9 +6,12 @@ import { Link, useParams } from 'react-router-dom';
 import { useGet } from '../api.js';
 import { usePortal } from '../context.js';
 import { Badge, Button, Card, Loaded, PageTitle } from '../ui.js';
+import { DocumentLines } from './document.js';
 
 const TONES: Record<InvoiceState, 'neutral' | 'ok' | 'warn' | 'bad'> = {
-  unpaid: 'warn', part_paid: 'warn', paid: 'ok', overdue: 'bad', void: 'neutral',
+  unpaid: 'warn', part_paid: 'warn', paid: 'ok', overdue: 'bad', credited: 'neutral', void: 'neutral',
+  // Drafts are never sent to the portal.
+  draft: 'neutral', discarded: 'neutral',
 };
 
 export function Invoices() {
@@ -50,22 +53,6 @@ export function Invoices() {
   );
 }
 
-/** A stored invoice line: its words and figures are shown, whatever else it carries. */
-function Line({ line, currency }: { line: unknown; currency: string }) {
-  const { money } = usePortal();
-  const { description, quantity, total, amount } = (line ?? {}) as Record<string, unknown>;
-  const value = total ?? amount;
-  return (
-    <li className="row">
-      <span dir="auto">
-        {typeof description === 'string' ? description : ''}
-        {(typeof quantity === 'number' || typeof quantity === 'string') && <bdi dir="ltr"> × {quantity}</bdi>}
-      </span>
-      {(typeof value === 'number' || typeof value === 'string') && <bdi dir="ltr">{money(String(value), currency)}</bdi>}
-    </li>
-  );
-}
-
 export function InvoiceScreen() {
   const { id = '' } = useParams();
   const { t, day, date, money } = usePortal();
@@ -82,30 +69,49 @@ export function InvoiceScreen() {
                 <dt>{t('job.status')}</dt><dd><Badge tone={TONES[data.state]}>{t(`invoiceState.${data.state}`)}</Badge></dd>
                 <dt>{t('invoice.issued')}</dt><dd>{date(data.issuedAt)}</dd>
                 {data.dueOn && (<><dt>{t('invoice.due')}</dt><dd>{day(data.dueOn)}</dd></>)}
-                <dt>{t('invoice.subtotal')}</dt><dd>{amount(data.subtotal)}</dd>
-                <dt>{t('invoice.tax')}</dt><dd>{amount(data.tax)}</dd>
-                {Number(data.roundingAdjustment) !== 0 && (<><dt>{t('invoice.rounding')}</dt><dd>{amount(data.roundingAdjustment)}</dd></>)}
                 <dt>{t('invoice.total')}</dt><dd><strong>{amount(data.total)}</strong></dd>
                 <dt>{t('invoice.paid')}</dt><dd>{amount(data.paid)}</dd>
+                {Number(data.credited) !== 0 && <><dt>{t('invoice.credited')}</dt><dd>{amount(data.credited)}</dd></>}
+                {Number(data.refunded) !== 0 && <><dt>{t('invoice.refunded')}</dt><dd>{amount(data.refunded)}</dd></>}
                 <dt>{t('invoice.balance')}</dt><dd><strong>{amount(data.balance)}</strong></dd>
               </dl>
               {data.jobId && <Link to={`/jobs/${data.jobId}`}>{t('job.report')}</Link>}
             </Card>
-            <Card title={t('invoice.lines')}>
-              <ul className="plain">{data.lines.map((line, i) => <Line key={i} line={line} currency={data.currency} />)}</ul>
+            <Card>
+              <div className="parties">
+                {([['invoice.from', data.seller], ['invoice.to', data.buyer]] as const).map(([key, party]) => (
+                  <div key={key}><span className="hint">{t(key)}</span><br /><strong><bdi>{party.name}</bdi></strong>{party.details && <p className="lines" dir="auto">{party.details}</p>}</div>
+                ))}
+              </div>
+              {data.notes && <p className="lines" dir="auto">{data.notes}</p>}
             </Card>
+            <DocumentLines document={data} />
             <Card title={t('invoice.payments')}>
               {data.payments.length ? (
                 <ul className="plain">
                   {data.payments.map((payment, i) => (
                     <li key={i} className="row">
-                      <span>{date(payment.paidAt)} · <bdi>{payment.method}</bdi></span>
+                      <span>{date(payment.paidAt)} · {t(`method.${payment.method}`)}</span>
                       {amount(payment.amount)}
                     </li>
                   ))}
                 </ul>
               ) : <p className="hint">{t('invoice.noPayments')}</p>}
             </Card>
+            {data.creditNotes.length > 0 && (
+              <Card title={t('invoice.creditNotes')}>
+                <ul className="plain">
+                  {data.creditNotes.map((note) => <li key={note.number} className="row"><span>{t('invoice.creditNote', { n: note.number })} · {date(note.issuedAt)}</span>{amount(note.total)}</li>)}
+                </ul>
+              </Card>
+            )}
+            {data.refunds.length > 0 && (
+              <Card title={t('invoice.refunds')}>
+                <ul className="plain">
+                  {data.refunds.map((refund, i) => <li key={i} className="row"><span>{date(refund.refundedAt)} · {t(`method.${refund.method}`)}</span>{amount(refund.amount)}</li>)}
+                </ul>
+              </Card>
+            )}
           </>
         );
       }}
