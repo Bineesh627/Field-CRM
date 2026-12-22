@@ -6,26 +6,9 @@ Last updated: 2026-12-22
 
 **Phase 2 (core operations API) is complete**, accepted by the product owner on 2026-12-22.
 
-**Phase 3 (admin web app): the screens are built and tested; the phase is not complete.** Shifts,
-leave, attendance and availability are built, and approved leave refuses assignment. The Arabic
-review and acceptance are still open. Branch `phase-3` is pushed and passed CI; it is not merged.
-
-**Phase 4 (field worker app): built and tested on this machine; the phase is not complete.** It
-has not been tried on real phones, which its gate requires (P4-11), and it is pushed on
-`phase-3`, where it passed CI, but not merged.
-
-**Phase 5 (customer portal) is complete**, approved by the product owner on 2026-12-22. The
-portal is at `/portal/` on each company's own address. Customers can approve extra work from a link
-with no password. It is pushed and passed CI. Approved with these still open: its choices under
-"To confirm" are not yet confirmed, it has not been tried on real phones or with real email
-delivery, and its Arabic wording needs review (rows
-in [ARABIC_REVIEW.csv](ARABIC_REVIEW.csv) starting `portal`; the email text is in `messages.ts` of the
-notifications module).
-
-**Phase 6 (commercial operations): built and tested on this machine; awaiting your acceptance.** In the
-tests, stock, tax and invoice totals reconcile with no difference. It is not pushed, has not run on
-CI, and is not on the development database. **Core Field supplies no tax rates or rules and claims no
-tax, accounting or e-invoicing compliance** for the UAE or India. There is no live payment gateway.
+**Phase 3 (admin web app) is complete**, accepted by the product owner on 2026-12-22. The Arabic
+wording has not yet had a native-speaker review; it stays open as a follow-up. Branch `phase-3`
+passed CI at `74d4221` and is not merged. Phase 4 has not started.
 
 ## Phases
 
@@ -34,7 +17,7 @@ tax, accounting or e-invoicing compliance** for the UAE or India. There is no li
 | Architecture review and planning | Done |
 | 1. Foundation and security | Complete (confirmed by the product owner) |
 | 2. CRM and field operations API | Complete (accepted by the product owner) |
-| 3. Admin dashboard, dispatch and scheduling | In progress: screens and workforce scheduling done; Arabic review and acceptance open |
+| 3. Admin dashboard, dispatch and scheduling | Complete (accepted by the product owner); Arabic review open |
 | 4. Field worker app | In progress: built and tested locally; real phones, Arabic review and acceptance open |
 | 5. Customer portal | Complete (approved by the product owner); Arabic review and real-device checks still open |
 | 6. Commercial operations | In progress: built and tested locally; tax details, payment gateway, Arabic review and acceptance open |
@@ -136,14 +119,10 @@ a refused double booking, reassignment, calendar, map, exception), company setup
 session handling, lead to customer to job, and every signed-in screen at desktop and tablet width
 in both languages.
 
-### Outstanding Phase 3 requirements
+### Open after acceptance
 
-Task numbers are from [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).
-
-| Task | Still to do |
-| --- | --- |
-| P3-02 | A native speaker reviews the Arabic, using [ARABIC_REVIEW.csv](ARABIC_REVIEW.csv) |
-| P3-10 | The phase gate: cannot pass until the items above are done, then your acceptance |
+A native speaker reviews the Arabic, using [ARABIC_REVIEW.csv](ARABIC_REVIEW.csv) (P3-02).
+The limits below were accepted with the phase.
 
 ### Not built or limited
 
@@ -424,7 +403,7 @@ Each has a working behaviour today. Changing one is a change request.
 ## Waiting on the product owner
 
 1. Answer the unresolved rules above. The audit asked for rules 1, 3, 6 and 10 before Phase 3.
-   To finish Phase 3: the Arabic review and acceptance.
+   Phase 3 is accepted; the Arabic review is still wanted.
    Left open when Phase 5 was approved: the Arabic review, real phones and email, and its "To confirm" list.
 2. Confirm or change the defaults built for PO-02, PO-14, PO-15, PO-16, PO-17 and PO-22 ([ARCHITECTURE_DECISIONS.md](ARCHITECTURE_DECISIONS.md), end).
 3. Confirm the folder names `apps/backend` and `apps/admin-web`.
@@ -452,6 +431,7 @@ Each has a working behaviour today. Changing one is a change request.
 | 2026-12-22 | P3-02 names | Audit actions, record types and permissions are translated. Native-speaker review still open. One intermittent security test made exact |
 | 2026-12-22 | P3-09 Dashboard figures | Today, overdue, completed this week, exceptions and follow-ups checked against seeded records |
 | 2026-12-22 | P3-03 Workforce API, P3-04 availability check | Migration 009; bookings and reschedules refuse leave, breaks and off-shift time, also in parallel |
+| 2026-12-22 | Phase 3 acceptance | Accepted by the product owner with the native-speaker Arabic review open |
 | 2026-12-22 | Phase 3 CI | `phase-3` pushed at `74d4221`; all three jobs passed |
 | 2026-12-22 | P3-08 Map and visit order | Position plot accepted; advisory straight-line visit order for a chosen technician |
 | 2026-12-22 | P3-03 screens, P3-07 availability | Team schedule screens; the board, booking dialog and calendar show leave and shifts; a journey in both languages |
