@@ -7,8 +7,25 @@ Last updated: 2026-12-22
 **Phase 2 (core operations API) is complete**, accepted by the product owner on 2026-12-22.
 
 **Phase 3 (admin web app) is complete**, accepted by the product owner on 2026-12-22. The Arabic
-wording has not yet had a native-speaker review; it stays open as a follow-up. Branch `phase-3`
-passed CI at `74d4221` and is not merged. Phase 4 has not started.
+wording has not yet had a native-speaker review; it stays open as a follow-up. It passed CI and is
+not merged.
+
+**Phase 4 (field worker app): built and tested on this machine; the phase is not complete.** It
+has not been tried on real phones, which its gate requires (P4-11), and it is pushed on
+`phase-3`, where it passed CI, but not merged.
+
+**Phase 5 (customer portal) is complete**, approved by the product owner on 2026-12-22. The
+portal is at `/portal/` on each company's own address. Customers can approve extra work from a link
+with no password. It is pushed and passed CI. Approved with these still open: its choices under
+"To confirm" are not yet confirmed, it has not been tried on real phones or with real email
+delivery, and its Arabic wording needs review (rows
+in [ARABIC_REVIEW.csv](ARABIC_REVIEW.csv) starting `portal`; the email text is in `messages.ts` of the
+notifications module).
+
+**Phase 6 (commercial operations): built and tested on this machine; awaiting your acceptance.** In the
+tests, stock, tax and invoice totals reconcile with no difference. It is not pushed, has not run on
+CI, and is not on the development database. **Core Field supplies no tax rates or rules and claims no
+tax, accounting or e-invoicing compliance** for the UAE or India. There is no live payment gateway.
 
 ## Phases
 
