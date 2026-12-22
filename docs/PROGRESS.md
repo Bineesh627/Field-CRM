@@ -106,7 +106,7 @@ customers, customer name and site; audit log filters; company time zone, locale 
 | Check | Result |
 | --- | --- |
 | Lint, typecheck, build | Pass |
-| Unit, web, integration and security tests | 212 of 212 pass |
+| Unit, web, integration and security tests | 213 of 213 pass |
 | Browser journeys (`npm run test:e2e`, Edge) | 8 of 8 pass |
 | Docker images `api` and `web` | Build |
 | Dependency audit (`npm audit --audit-level=high`) | No vulnerabilities |
@@ -126,7 +126,7 @@ Task numbers are from [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).
 
 | Task | Still to do |
 | --- | --- |
-| P3-02 | Translate audit action and record names, and permission names; have the Arabic reviewed |
+| P3-02 | A native speaker reviews the Arabic, using [ARABIC_REVIEW.csv](ARABIC_REVIEW.csv) |
 | P3-03 | Workforce API and migration: shifts, leave, attendance (needs PO-07, PO-32) |
 | P3-04 | Refuse assignment during approved leave, including in parallel |
 | P3-07 | Availability on the dispatch board and calendar, which depends on P3-04 |
@@ -144,7 +144,7 @@ Task numbers are from [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).
 - No screen for CSV import or for uploading attachments.
 - The dispatch board has no drag and drop.
 - The Arabic wording has not been reviewed by a native speaker. What companies type, including the
-  starter template, stays as typed. Audit actions and record types show as their English keys.
+  starter template, stays as typed.
 - Browser journeys run against `vite preview` with the headers read from the proxy's
   configuration, not against nginx itself. A map tile host would need adding to `img-src`.
 
@@ -205,3 +205,4 @@ Each has a working behaviour today. Changing one is a change request.
 | 2026-12-22 | Phase 3 admin web app | Screens built and verified as above. Workforce scheduling not built |
 | 2026-12-22 | Phase 3 checkpoint | Checks rerun and committed on `phase-3`. Phase 3 stays open |
 | 2026-12-22 | P3-01 Content-Security-Policy | Every screen runs under the proxy policy with no violation, both languages. Policy unchanged |
+| 2026-12-22 | P3-02 names | Audit actions, record types and permissions are translated. Native-speaker review still open. One intermittent security test made exact |

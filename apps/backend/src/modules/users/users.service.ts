@@ -1,3 +1,4 @@
+import type { AuditAction } from '@core-field/validation';
 import { Injectable } from '@nestjs/common';
 import { type Permission, resolvePermissions, type StaffRole, type UserSummary } from '@core-field/shared-types';
 import type { Principal } from '../../kernel/auth/principal.js';
@@ -162,7 +163,7 @@ export class UsersService {
   private record(
     tx: Tx,
     actor: Principal,
-    action: string,
+    action: AuditAction,
     userId: string,
     changes: Record<string, unknown>,
     meta: RequestMeta,

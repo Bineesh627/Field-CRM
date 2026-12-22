@@ -1,3 +1,4 @@
+import type { AuditAction } from '@core-field/validation';
 import { Injectable } from '@nestjs/common';
 import type { TaxRate, TenantSettings } from '@core-field/shared-types';
 import type { Principal } from '../../kernel/auth/principal.js';
@@ -151,7 +152,7 @@ export class SettingsService {
     await tx.updateTable('tax_rates').set({ is_default: false }).where('is_default', '=', true).execute();
   }
 
-  private recordTax(tx: Tx, actor: Principal, action: string, rate: TaxRate, meta: RequestMeta) {
+  private recordTax(tx: Tx, actor: Principal, action: AuditAction, rate: TaxRate, meta: RequestMeta) {
     return this.audit.record(
       tx,
       actor.tenantId,

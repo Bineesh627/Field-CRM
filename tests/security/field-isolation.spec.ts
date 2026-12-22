@@ -158,7 +158,7 @@ describe('details of a job that need their own permission', () => {
     const events = await as.ok<{ items: Array<{ kind: string }> }>(as.api().get(`/api/v1/jobs/${job.id}/events`));
     const history = JSON.stringify(events);
     expect(events.items.map((e) => e.kind)).toContain('created');
-    expect(history.includes('777')).toBe(extraWork);
+    expect(history.includes('777.00')).toBe(extraWork);
     expect(history.includes('Private reason')).toBe(exceptions);
 
     const one = await as.getJob(job.id);

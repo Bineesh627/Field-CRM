@@ -80,7 +80,7 @@ test('a new company signs up, is configured and takes on a dispatcher', async ({
   await theirs.close();
 
   await open(page, 'en', 'nav.audit');
-  await expect(page.getByRole('cell', { name: 'tax_rate.created' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: t('action.tax_rate.created') })).toBeVisible();
 });
 
 test('a session survives a reload, and ends everywhere it should', async ({ page, context }) => {

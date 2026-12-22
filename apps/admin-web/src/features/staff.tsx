@@ -157,7 +157,7 @@ export function Roles() {
             <tbody>
               {PERMISSIONS.map((permission) => (
                 <tr key={permission}>
-                  <th scope="row"><Ltr>{permission}</Ltr></th>
+                  <th scope="row">{t(`permission.${permission}`)}</th>
                   {STAFF_ROLES.map((role) => {
                     const scope = ROLE_PERMISSIONS.find((p) => p.role === role && p.permission === permission)?.scope;
                     return <td key={role}>{scope ? t(`scope.${scope}`) : '—'}</td>;

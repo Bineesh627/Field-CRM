@@ -1,3 +1,4 @@
+import type { AuditAction } from '@core-field/validation';
 import { Injectable } from '@nestjs/common';
 import type { AuditEntry, Page } from '@core-field/shared-types';
 import type { Tx } from '../../kernel/database/database.js';
@@ -7,7 +8,7 @@ export type Actor = { type: 'user'; userId: string } | { type: 'system' };
 
 export interface AuditRecord {
   actor: Actor;
-  action: string;
+  action: AuditAction;
   entity: string;
   entityId?: string | null;
   changes?: Record<string, unknown>;
@@ -39,7 +40,7 @@ export class AuditService {
   byStaff(
     tx: Tx,
     staff: { tenantId: string; userId: string },
-    action: string,
+    action: AuditAction,
     entity: string,
     entityId: string,
     meta: RequestMeta,
