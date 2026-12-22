@@ -14,9 +14,11 @@ review and acceptance are still open. Branch `phase-3` is pushed and passed CI; 
 has not been tried on real phones, which its gate requires (P4-11), and it is pushed on
 `phase-3`, where it passed CI, but not merged.
 
-**Phase 5 (customer portal): built and tested on this machine; the phase is not complete.** The
+**Phase 5 (customer portal) is complete**, approved by the product owner on 2026-12-22. The
 portal is at `/portal/` on each company's own address. Customers can approve extra work from a link
-with no password. It is pushed and passed CI, but its Arabic wording needs review (rows
+with no password. It is pushed and passed CI. Approved with these still open: its choices under
+"To confirm" are not yet confirmed, it has not been tried on real phones or with real email
+delivery, and its Arabic wording needs review (rows
 in [ARABIC_REVIEW.csv](ARABIC_REVIEW.csv) starting `portal`; the email text is in `messages.ts` of the
 notifications module).
 Invoices can be read but not yet created: that is Phase 6.
@@ -30,7 +32,7 @@ Invoices can be read but not yet created: that is Phase 6.
 | 2. CRM and field operations API | Complete (accepted by the product owner) |
 | 3. Admin dashboard, dispatch and scheduling | In progress: screens and workforce scheduling done; Arabic review and acceptance open |
 | 4. Field worker app | In progress: built and tested locally; real phones, Arabic review and acceptance open |
-| 5. Customer portal | In progress: built, tested and passing CI; Arabic review and acceptance open |
+| 5. Customer portal | Complete (approved by the product owner); Arabic review and real-device checks still open |
 | 6. Commercial operations | Not started |
 | 7. WhatsApp and AI | Not started |
 
@@ -348,6 +350,7 @@ Each has a working behaviour today. Changing one is a change request.
 
 1. Answer the unresolved rules above. The audit asked for rules 1, 3, 6 and 10 before Phase 3.
    To finish Phase 3: the Arabic review and acceptance.
+   Left open when Phase 5 was approved: the Arabic review, real phones and email, and its "To confirm" list.
 2. Confirm or change the defaults built for PO-02, PO-14, PO-15, PO-16, PO-17 and PO-22 ([ARCHITECTURE_DECISIONS.md](ARCHITECTURE_DECISIONS.md), end).
 3. Confirm the folder names `apps/backend` and `apps/admin-web`.
 4. Confirm ADR-022 to ADR-024 as built in Phase 4. ADR-020 (Phase 6) is still a proposal.
@@ -379,3 +382,4 @@ Each has a working behaviour today. Changing one is a change request.
 | 2026-12-22 | Phase 4 field app | Migration 010, device registry, sync API, installable offline app, admin screens; verified as above. Committed with Phase 5 as `14090cd` |
 | 2026-12-22 | Phase 5 customer portal | Migration 011, portal API and app, staff screens, security tests; verified as above. Committed with Phase 4 as `14090cd` |
 | 2026-12-22 | Phase 4 and 5 CI | `phase-3` pushed at `14090cd`; `verify`, `scan` and `images` passed. Migrations 009 to 011 checked one at a time on a fresh database. Phase 5 awaits approval |
+| 2026-12-22 | Phase 5 approval | Approved by the product owner as complete. Arabic review, real phones and email, and the built choices stay open. Phase 6 not started |
