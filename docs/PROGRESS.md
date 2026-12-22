@@ -4,7 +4,7 @@ Last updated: 2026-12-22
 
 ## Current state
 
-**Phase 2 (core operations API) is implemented. The five blocking findings of [PHASE2_FINAL_AUDIT.md](PHASE2_FINAL_AUDIT.md) are fixed locally and await a passing CI run and your approval.** It is API only: the screens come in Phase 3.
+**Phase 2 (core operations API) is complete, accepted by the product owner on 2026-12-22.** The five blocking findings of [PHASE2_FINAL_AUDIT.md](PHASE2_FINAL_AUDIT.md) are fixed and CI passes. It is API only: the screens come in Phase 3, which has not started.
 
 ## Phases
 
@@ -12,7 +12,7 @@ Last updated: 2026-12-22
 | --- | --- |
 | Architecture review and planning | Done |
 | 1. Foundation and security | Complete (confirmed by the product owner) |
-| 2. CRM and field operations API | Audit corrections made, awaiting CI and approval |
+| 2. CRM and field operations API | Complete (accepted by the product owner) |
 | 3. Admin dashboard, dispatch and scheduling | Not started |
 | 4. Field worker app | Not started |
 | 5. Customer portal | Not started |
@@ -64,7 +64,7 @@ service now requires credentials; the proxy accepts 11 MB bodies.
 | Compiled API and worker against a throwaway database | Start; health check answers |
 | Docker images `api` and `web` | Build |
 | Running development stack | **Not updated**: its database is still at migration 006 |
-| CI on GitHub, commit `b78f4ba` | **Failed** at lint; secret scan and images passed. Lint now builds the shared packages first and passes in a clean copy. Not yet run on GitHub with the fix |
+| CI on GitHub, commit `3d3d132` | [Pass](https://github.com/Bineesh627/Field-CRM/actions/runs/51046866712): lint, typecheck, build, tests, dependency and secret scans, images |
 
 ## Test coverage requested for Phase 2
 
@@ -109,7 +109,7 @@ Each has a working behaviour today. Changing one is a change request.
 
 ## Waiting on the product owner
 
-1. Approve Phase 2 and answer the unresolved rules above. The audit asks for rules 1, 3, 6 and 10 before Phase 3.
+1. Answer the unresolved rules above. The audit asks for rules 1, 3, 6 and 10 before Phase 3.
 2. Confirm or change the defaults built for PO-02, PO-14, PO-15, PO-16, PO-17 and PO-22 ([ARCHITECTURE_DECISIONS.md](ARCHITECTURE_DECISIONS.md), end).
 3. Confirm the folder names `apps/backend` and `apps/admin-web`.
 4. Later technical proposals: ADR-022 to ADR-024 (Phase 4) and ADR-020 (Phase 6).
@@ -127,3 +127,4 @@ Each has a working behaviour today. Changing one is a change request.
 | 2026-12-22 | Phase 2 implementation | Built with the approved defaults and verified as above |
 | 2026-12-22 | Phase 2 final audit | Not accepted: five blocking findings (S-01 to S-04, Q-01). No code changed |
 | 2026-12-22 | Audit corrections | All five fixed with 15 new tests, verified in a clean copy |
+| 2026-12-22 | Phase 2 acceptance | CI passed on `3d3d132`; accepted by the product owner |

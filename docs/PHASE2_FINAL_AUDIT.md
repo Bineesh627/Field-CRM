@@ -10,8 +10,8 @@
 
 ## Update after the audit (2026-12-22)
 
-The product owner approved the five blocking corrections. They are made in the working copy and
-tested. The rest of this document describes commit `b78f4ba` as it was audited.
+**Phase 2 was accepted by the product owner on 2026-12-22**, after the five blocking corrections were
+made in commit `3d3d132` and [CI passed](https://github.com/Bineesh627/Field-CRM/actions/runs/51046866712) on it. The rest of this document describes commit `b78f4ba` as it was audited.
 
 | ID | Correction | Check |
 | --- | --- | --- |
@@ -19,7 +19,7 @@ tested. The rest of this document describes commit `b78f4ba` as it was audited.
 | S-02 | Each move writes `job.status_changed` or `job.cancelled` to the audit log in the same transaction | New test |
 | S-03 | Approved extra work, or a changed description, asset or job type, ends the signature. This also covers one still being uploaded | New tests, including both at the same moment |
 | S-04 | Extra work and exception details need their own permission in job views and history | New test for six roles |
-| Q-01 | `npm run lint` builds the shared packages first | Passes in a clean copy. **Not yet confirmed on GitHub** |
+| Q-01 | `npm run lint` builds the shared packages first | Passes in a clean copy and on GitHub, with every later step |
 
 Form answers and files can still change after signing without ending the signature. Extra work can
 still be approved on a finished job (M-03). That now ends its signature, and a new one needs the job
