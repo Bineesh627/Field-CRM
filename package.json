@@ -17,7 +17,7 @@
     "build:packages": "npm run build -w @core-field/shared-types -w @core-field/validation -w @core-field/database",
     "build": "npm run build:packages && npm run build -w @core-field/backend -w @core-field/admin-web",
     "typecheck": "npm run build:packages && npm run typecheck -w @core-field/backend -w @core-field/admin-web && tsc -p tests/tsconfig.json",
-    "lint": "eslint . --max-warnings=0",
+    "lint": "npm run build:packages && eslint . --max-warnings=0",
     "test": "npm run build:packages && vitest run",
     "test:unit": "npm run build:packages && vitest run --project unit --project web",
     "test:integration": "npm run build:packages && vitest run --project integration",

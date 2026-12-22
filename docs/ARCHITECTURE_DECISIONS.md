@@ -233,7 +233,9 @@ These product decisions are still open. Phase 1 could not be built without an an
 - Rescheduling a job moves its assignments with it; clearing the schedule needs them removed.
 - Cancelling uses the `job.edit` permission on the transition, but the transition route also
   needs `job.transition`. Under PO-17 only an administrator holds both.
-- Reopening a job supersedes its signature.
+- Reopening a job supersedes its signature. So does approving extra work, or changing the
+  description, asset or job type (rule approved by the product owner on 2026-12-22). Form answers,
+  files, schedule, priority and location do not.
 - An administrator may approve their own extra work request; the audit log records it.
 - "Assigned" scope means an active assignment on the job. A customer is reachable only
   through such a job while it is unfinished.

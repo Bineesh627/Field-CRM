@@ -200,6 +200,32 @@ describe('transitions', () => {
     expect(events.items.map((e) => e.kind)).toContain('reopened');
   });
 
+  it('writes every move and cancellation to the audit log, with who and why', async () => {
+    const admin = await connect(inject('database').adminUrl);
+    const tech = await technician();
+    const job = await f.job(slot(20));
+    await f.ok(assign(job, tech.id));
+    const asTech = fieldHelpers(t, a, tech.token);
+    let current = await asTech.getJob(job.id);
+    current = await asTech.ok<Job>(asTech.move(job.id, current.version, s.status['accepted']!.id));
+    await f.ok(f.move(job.id, current.version, s.status['done']!.id), 409);
+    await f.ok(f.move(job.id, current.version, s.status['cancelled']!.id, { reason: 'Customer away' }));
+
+    const { rows } = await admin.query(
+      `SELECT action, user_id, changes FROM audit_log WHERE entity_id = $1 AND action <> 'job.created' ORDER BY id`,
+      [job.id],
+    );
+    await admin.end();
+    expect(rows).toEqual([
+      { action: 'job.status_changed', user_id: tech.id,
+        changes: expect.objectContaining({ to: { statusId: s.status['accepted']!.id, category: 'accepted' } }) },
+      { action: 'job.cancelled', user_id: a.adminId,
+        changes: expect.objectContaining({
+          reason: 'Customer away', from: { statusId: s.status['accepted']!.id, category: 'accepted' },
+        }) },
+    ]);
+  });
+
   it('pauses on an exception until someone resolves it', async () => {
     let job = await f.job();
     job = await f.ok<Job>(f.keyed('post', `/api/v1/jobs/${job.id}/exceptions`,

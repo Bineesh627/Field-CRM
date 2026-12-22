@@ -48,7 +48,7 @@ export class AssignmentsService {
     await recordEvent(tx, staff, jobId, 'assigned', {
       userId: dto.userId, startsAt: start.toISOString(), endsAt: end.toISOString(),
     });
-    return this.jobs.reload(tx, jobId);
+    return this.jobs.reload(tx, staff, jobId);
   }
 
   async unassign(tx: Tx, staff: Principal, jobId: string, dto: UnassignJobDto) {
@@ -60,6 +60,6 @@ export class AssignmentsService {
     if (!removed) throw new AppError(409, 'NOT_ASSIGNED', 'This person is not on the job.');
     await touchJob(tx, staff, jobId);
     await recordEvent(tx, staff, jobId, 'unassigned', { userId: dto.userId });
-    return this.jobs.reload(tx, jobId);
+    return this.jobs.reload(tx, staff, jobId);
   }
 }

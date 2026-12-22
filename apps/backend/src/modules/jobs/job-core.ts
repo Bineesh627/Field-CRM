@@ -71,6 +71,18 @@ export async function touchJob(tx: Tx, staff: Principal, id: string): Promise<vo
 }
 
 /**
+ * A signature covers the scope and price the customer was shown, so a change to either ends it
+ * and a new one is needed (Revision 4 §4.3). One announced but not uploaded yet ends too.
+ * Callers hold the job's row lock.
+ */
+export async function supersedeSignature(tx: Tx, jobId: string): Promise<boolean> {
+  const ended = await tx.updateTable('attachments').set({ superseded_at: new Date() })
+    .where('job_id', '=', jobId).where('kind', '=', 'signature').where('superseded_at', 'is', null)
+    .returning('id').execute();
+  return ended.length > 0;
+}
+
+/**
  * Serialises bookings for one person, so the second of two overlapping requests always gets
  * the overlap error rather than a deadlock.
  */

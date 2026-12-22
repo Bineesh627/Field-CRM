@@ -113,7 +113,7 @@ be read with `job.view`.
 | `POST, PUT /workflows`; `POST /form-templates`, `/form-templates/:id/versions`; `POST, PATCH /job-types` | `template.manage` | I on create, Ver on update |
 | `POST /industry-templates/apply` | `template.manage` | 409 if already applied |
 | `POST /jobs`, `PATCH /jobs/:id` | `job.create`, `job.edit` | I, Ver |
-| `POST /jobs/:id/transitions` | `job.transition` and the transition's permission | I, Ver |
+| `POST /jobs/:id/transitions` | `job.transition` and the transition's permission | I, Ver; audited |
 | `POST /jobs/:id/reopen` | `job.reopen` | I, Ver; audited |
 | `POST /jobs/:id/assign`, `/unassign` | `job.assign` | I, Ver |
 | `POST /jobs/:id/exceptions`, `/exceptions/resolve` | `exception.raise`, `exception.approve` | I, Ver |
@@ -122,14 +122,17 @@ be read with `job.view`.
 | `PUT, GET /attachments/:id/content` | `execution.edit`, `execution.view` | Safe to repeat |
 | `GET, POST /jobs/:id/extra-work` | `extra_work.view`, `extra_work.request` | I on create |
 | `POST /extra-work/:id/approve`, `/reject` | `extra_work.approve` | I, Ver |
-| `GET /jobs/:id/events` | `job.view` | Cursor |
+| `GET /jobs/:id/events` | `job.view` | Cursor; extra work events need `extra_work.view`, exception events `exception.view` |
+
+A job shows `exception` and `exceptionReason` only to callers with `exception.view`. For others the
+fields are left out. Imports refuse any body that is not `text/csv` with 415.
 
 Conflict codes added in Phase 2: `DUPLICATE_CUSTOMER`, `LEAD_ALREADY_CONVERTED`, `LEAD_LOST`,
 `VERSION_CONFLICT`, `JOB_VERSION_CONFLICT`, `TRANSITION_NOT_ALLOWED`,
 `TRANSITION_REQUIREMENTS_MISSING`, `JOB_FINISHED`, `JOB_CANCELLED`, `JOB_ON_EXCEPTION`,
 `ASSIGNMENT_OVERLAP`, `ASSIGNMENT_NEEDS_TIME` (400), `ASSET_CUSTOMER_MISMATCH`,
 `STATUS_IN_USE`, `STATUS_CATEGORY_FIXED`, `ATTACHMENT_ID_REUSED`, `SIGNATURE_EXISTS`,
-`UPLOAD_REJECTED` (400), `ALREADY_DECIDED`, `SELF_APPROVAL_FORBIDDEN` (403).
+`SIGNATURE_SUPERSEDED`, `UPLOAD_REJECTED` (400), `ALREADY_DECIDED`, `SELF_APPROVAL_FORBIDDEN` (403).
 
 ### Phase 3: scheduling and workforce
 
@@ -198,6 +201,10 @@ Staff issue and revoke links with `POST /api/v1/customers/:id/portal-links` and 
 2. `PUT /attachments/:id/content` sends the bytes. The server checks job access, size, the
    type read from the bytes and the checksum before writing to storage, then marks the
    attachment `stored`.
+
+Approving extra work, or changing the job's description, asset or job type, ends the current
+signature and raises the job version, so the customer has to sign again. A signature announced
+before such a change is refused on upload with 409 `SIGNATURE_SUPERSEDED`.
 
 JPEG, PNG, WebP and PDF, at most 10 MB (§4.3 leaves limits open; G-24). Storage keys are built
 by the server and never returned. Files are not scanned for malware.

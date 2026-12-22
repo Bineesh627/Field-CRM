@@ -142,3 +142,30 @@ describe('a field worker sees only their own work', () => {
     await tech.ok(tech.move(mine.id, current.version, s.status['accepted']!.id));
   });
 });
+
+describe('details of a job that need their own permission', () => {
+  it.each([
+    ['tenant_admin', true, true], ['supervisor', true, true], ['dispatcher', true, true],
+    ['sales_support', true, false], ['accounts', true, false], ['storekeeper', false, false],
+  ] as const)('%s: extra work %s, exceptions %s', async (role, extraWork, exceptions) => {
+    const job = await fa.job();
+    await fa.ok(fa.keyed('post', `/api/v1/jobs/${job.id}/extra-work`, { description: 'Part', amount: '777.00' }), 201);
+    await fa.ok(fa.keyed('post', `/api/v1/jobs/${job.id}/exceptions`,
+      { version: job.version, exception: 'on_hold', reason: 'Private reason' }));
+    const user = await t.createSignedInUser(a, [role]);
+    const as = fieldHelpers(t, a, user.token);
+
+    const events = await as.ok<{ items: Array<{ kind: string }> }>(as.api().get(`/api/v1/jobs/${job.id}/events`));
+    const history = JSON.stringify(events);
+    expect(events.items.map((e) => e.kind)).toContain('created');
+    expect(history.includes('777')).toBe(extraWork);
+    expect(history.includes('Private reason')).toBe(exceptions);
+
+    const one = await as.getJob(job.id);
+    const list = await as.ok<{ items: object[] }>(as.api().get(`/api/v1/jobs?customerId=${job.customerId}`));
+    for (const view of [one, list.items[0]!]) {
+      expect('exception' in view).toBe(exceptions);
+      expect(JSON.stringify(view).includes('Private reason')).toBe(exceptions);
+    }
+  });
+});

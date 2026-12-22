@@ -80,8 +80,11 @@ export class JobsController {
     @Req() request: AppRequest,
     @Res({ passthrough: true }) response: Response,
     @CurrentStaff() staff: Principal,
+    @Meta() meta: RequestMeta,
   ) {
-    return this.idempotency.respond(request, response, 200, (tx) => this.jobs.transition(tx, staff, id, body));
+    return this.idempotency.respond(request, response, 200, (tx) =>
+      this.jobs.transition(tx, staff, id, body, meta),
+    );
   }
 
   @Post(':id/reopen')

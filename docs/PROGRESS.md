@@ -4,7 +4,7 @@ Last updated: 2026-12-22
 
 ## Current state
 
-**Phase 2 (core operations API) is implemented and its tests pass locally. It awaits your approval.** It is API only: the screens come in Phase 3. The CI workflow has not run.
+**Phase 2 (core operations API) is implemented. The five blocking findings of [PHASE2_FINAL_AUDIT.md](PHASE2_FINAL_AUDIT.md) are fixed locally and await a passing CI run and your approval.** It is API only: the screens come in Phase 3.
 
 ## Phases
 
@@ -12,7 +12,7 @@ Last updated: 2026-12-22
 | --- | --- |
 | Architecture review and planning | Done |
 | 1. Foundation and security | Complete (confirmed by the product owner) |
-| 2. CRM and field operations API | Implemented, awaiting approval |
+| 2. CRM and field operations API | Audit corrections made, awaiting CI and approval |
 | 3. Admin dashboard, dispatch and scheduling | Not started |
 | 4. Field worker app | Not started |
 | 5. Customer portal | Not started |
@@ -48,6 +48,9 @@ service now requires credentials; the proxy accepts 11 MB bodies.
 - Writes to jobs, leads, customers, assets, workflows and extra work carry the version they
   were based on.
 - A job keeps the form version it was created with.
+- Every status change and cancellation is written to the audit log.
+- A signature ends when extra work is approved or the description, asset or job type changes.
+- Seeing a job does not include extra work or exception details; those need their own permission.
 - Attachments are stored only after size, type (from the bytes) and SHA-256 match.
 
 ## Verification (2026-12-22, local machine)
@@ -55,13 +58,13 @@ service now requires credentials; the proxy accepts 11 MB bodies.
 | Check | Result |
 | --- | --- |
 | Lint, typecheck, build | Pass |
-| Unit, web, integration and security tests | 185 of 185 pass |
+| Unit, web, integration and security tests | 200 of 200 pass |
 | Migrations 001 to 008 on a clean PostgreSQL 16 | Pass; database checks pass |
 | Upgrade of a populated database from 006 to 008 | Pass |
 | Compiled API and worker against a throwaway database | Start; health check answers |
 | Docker images `api` and `web` | Build |
 | Running development stack | **Not updated**: its database is still at migration 006 |
-| CI workflow and secret scan | **Not run**: the repository has no remote |
+| CI on GitHub, commit `b78f4ba` | **Failed** at lint; secret scan and images passed. Lint now builds the shared packages first and passes in a clean copy. Not yet run on GitHub with the fix |
 
 ## Test coverage requested for Phase 2
 
@@ -86,7 +89,7 @@ Each has a working behaviour today. Changing one is a change request.
 | 4 | Should `050 123 4567` and `+971 50 123 4567` count as the same phone? | No: only spaces, punctuation and leading zeros are ignored. Needs a default country per company |
 | 5 | Do reports use the phone's time or the server's for actual start and finish? (PO-33) | Job start and finish use server time. The phone's time is kept on the history event |
 | 6 | Does finishing a job early free the rest of the booked time? | No |
-| 7 | Does a signature stay valid if answers or files change after signing? | Yes. Reopening the job removes it. To be settled with offline sync (Phase 4) |
+| 7 | Does a signature stay valid if answers or files change after signing? | Yes, for answers and files. Decided 2026-12-22: approved extra work, or a change to the description, asset or job type, ends it. So does reopening |
 | 8 | What may a field worker still see after a job ends? | The job stays visible while assigned; the customer record does not |
 | 9 | May a customer have several portal users? (PO-03) | Several contacts exist; portal users are not built. Decide before Phase 5 |
 | 10 | Can a job need several visits? (PO-04) | No: one visit per job, one or more technicians |
@@ -94,6 +97,7 @@ Each has a working behaviour today. Changing one is a change request.
 
 ## Known issues
 
+- The medium and low findings of the Phase 2 audit are still open.
 - Attachments announced but never uploaded stay as `pending` rows. Nothing removes them.
 - Job attachments pass through the API, not presigned storage links.
 - `docs/openapi.json` lists routes and request bodies but no response schemas.
@@ -105,7 +109,7 @@ Each has a working behaviour today. Changing one is a change request.
 
 ## Waiting on the product owner
 
-1. Approve Phase 2 and answer the unresolved rules above.
+1. Approve Phase 2 and answer the unresolved rules above. The audit asks for rules 1, 3, 6 and 10 before Phase 3.
 2. Confirm or change the defaults built for PO-02, PO-14, PO-15, PO-16, PO-17 and PO-22 ([ARCHITECTURE_DECISIONS.md](ARCHITECTURE_DECISIONS.md), end).
 3. Confirm the folder names `apps/backend` and `apps/admin-web`.
 4. Later technical proposals: ADR-022 to ADR-024 (Phase 4) and ADR-020 (Phase 6).
@@ -121,3 +125,5 @@ Each has a working behaviour today. Changing one is a change request.
 | 2026-12-22 | Phase 1 implementation | Built and verified as above |
 | 2026-12-22 | Phase 2 readiness check | No Phase 2 code exists. Lint and typecheck pass; 103 of 103 tests pass. Migrations 007 and 008 are free |
 | 2026-12-22 | Phase 2 implementation | Built with the approved defaults and verified as above |
+| 2026-12-22 | Phase 2 final audit | Not accepted: five blocking findings (S-01 to S-04, Q-01). No code changed |
+| 2026-12-22 | Audit corrections | All five fixed with 15 new tests, verified in a clean copy |

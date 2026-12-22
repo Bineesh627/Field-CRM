@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { Permission } from '@core-field/shared-types';
 import { sql } from 'kysely';
 import type { Principal } from '../../kernel/auth/principal.js';
 import { assignedJobIds, limitedTo } from '../../kernel/auth/scope.js';
@@ -18,9 +19,15 @@ import type {
   UpdateJobDto,
 } from './dto.js';
 import {
-  activeAssignments, assertOpen, findJob, type Job, lockJob, lockPerson, missingFormFields,
-  recordEvent, timeRange,
+  activeAssignments, assertOpen, findJob, type Job, type JobEventKind, lockJob, lockPerson,
+  missingFormFields, recordEvent, supersedeSignature, timeRange,
 } from './job-core.js';
+
+/** History that needs its own permission: seeing a job does not include these details. */
+const RESTRICTED_EVENTS: Array<[Permission, JobEventKind[]]> = [
+  ['extra_work.view', ['extra_work_requested', 'extra_work_decided']],
+  ['exception.view', ['exception_raised', 'exception_resolved']],
+];
 
 @Injectable()
 export class JobsService {
@@ -51,20 +58,20 @@ export class JobsService {
     if (query.to) select = select.where('jobs.starts_at', '<', new Date(query.to));
     const rows = await select.execute();
     return toPage(
-      rows.map((r) => view({ ...r, status: { id: r.status_id, label: r.status_label, category: r.status_category } })),
+      rows.map((r) => view({ ...r, status: { id: r.status_id, label: r.status_label, category: r.status_category } }, staff)),
       query,
     );
   }
 
   async get(tx: Tx, staff: Principal, id: string) {
-    return this.detail(tx, await findJob(tx, staff, id, 'job.view'));
+    return this.detail(tx, staff, await findJob(tx, staff, id, 'job.view'));
   }
 
   /** The job with its current assignments. Callers have already checked access. */
-  async detail(tx: Tx, job: Job) {
+  async detail(tx: Tx, staff: Principal, job: Job) {
     const assignments = await activeAssignments(tx, job.id);
     return {
-      ...view(job),
+      ...view(job, staff),
       assignments: assignments.map((a) => ({
         userId: a.user_id,
         startsAt: a.starts_at.toISOString(),
@@ -74,11 +81,11 @@ export class JobsService {
   }
 
   /** After a write: the access check already happened under the row lock. */
-  async reload(tx: Tx, id: string) {
+  async reload(tx: Tx, staff: Principal, id: string) {
     const job = await tx.selectFrom('jobs').selectAll().where('id', '=', id).executeTakeFirstOrThrow();
     const status = await tx.selectFrom('workflow_statuses').select(['id', 'label', 'category'])
       .where('id', '=', job.status_id).executeTakeFirstOrThrow();
-    return this.detail(tx, { ...job, status });
+    return this.detail(tx, staff, { ...job, status });
   }
 
   async create(tx: Tx, staff: Principal, dto: CreateJobDto, meta: RequestMeta) {
@@ -126,7 +133,7 @@ export class JobsService {
       .executeTakeFirstOrThrow();
     await recordEvent(tx, staff, id, 'created', { number });
     await this.audit.byStaff(tx, staff, 'job.created', 'job', id, meta, { customerId: dto.customerId });
-    return this.reload(tx, id);
+    return this.reload(tx, staff, id);
   }
 
   async update(tx: Tx, staff: Principal, id: string, dto: UpdateJobDto) {
@@ -161,8 +168,14 @@ export class JobsService {
 
     await tx.updateTable('jobs').set(changes).where('id', '=', id).execute();
     const fields = Object.keys(changes).filter((f) => f !== 'updated_by');
-    await recordEvent(tx, staff, id, rescheduled ? 'rescheduled' : 'updated', { fields });
-    return this.reload(tx, id);
+    // Another time or priority leaves the agreed work as it was. These change what was signed for.
+    const material = (['description', 'asset_id', 'job_type_id'] as const)
+      .some((column) => column in changes && changes[column] !== job[column]);
+    const signatureEnded = material && (await supersedeSignature(tx, id));
+    await recordEvent(tx, staff, id, rescheduled ? 'rescheduled' : 'updated', {
+      fields, ...(signatureEnded ? { signatureSuperseded: true } : {}),
+    });
+    return this.reload(tx, staff, id);
   }
 
   /** A new type must keep the workflow, and the form only changes while nothing was filled in. */
@@ -201,7 +214,7 @@ export class JobsService {
   }
 
   /** The only way a status changes, apart from reopening. */
-  async transition(tx: Tx, staff: Principal, id: string, dto: TransitionJobDto) {
+  async transition(tx: Tx, staff: Principal, id: string, dto: TransitionJobDto, meta: RequestMeta) {
     const job = await lockJob(tx, staff, id, 'job.transition', dto.version);
     if (job.status.category === 'cancelled') {
       throw new AppError(409, 'JOB_CANCELLED', 'This job is cancelled.');
@@ -254,12 +267,15 @@ export class JobsService {
     if (target === 'cancelled') {
       await tx.updateTable('job_assignments').set({ active: false }).where('job_id', '=', id).where('active', '=', true).execute();
     }
-    await recordEvent(tx, staff, id, 'status_changed', {
+    const data = {
       from: { statusId: job.status_id, category: job.status.category },
       to: { statusId: dto.toStatusId, category: target },
       ...(dto.reason ? { reason: dto.reason.trim() } : {}),
-    }, dto.occurredAt);
-    return this.reload(tx, id);
+    };
+    await recordEvent(tx, staff, id, 'status_changed', data, dto.occurredAt);
+    await this.audit.byStaff(tx, staff, target === 'cancelled' ? 'job.cancelled' : 'job.status_changed',
+      'job', id, meta, data);
+    return this.reload(tx, staff, id);
   }
 
   private async missingFields(tx: Tx, job: Job, required: string[]): Promise<string[]> {
@@ -308,12 +324,11 @@ export class JobsService {
       .where('id', '=', id)
       .execute();
     // The customer signed for the job as it was, so a new signature is needed.
-    await tx.updateTable('attachments').set({ superseded_at: new Date() })
-      .where('job_id', '=', id).where('kind', '=', 'signature').where('superseded_at', 'is', null).execute();
+    await supersedeSignature(tx, id);
     const data = { reason: dto.reason.trim(), from: job.status.category, to: status.category };
     await recordEvent(tx, staff, id, 'reopened', data);
     await this.audit.byStaff(tx, staff, 'job.reopened', 'job', id, meta, data);
-    return this.reload(tx, id);
+    return this.reload(tx, staff, id);
   }
 
   async raiseException(tx: Tx, staff: Principal, id: string, dto: RaiseExceptionDto) {
@@ -326,7 +341,7 @@ export class JobsService {
       .set({ exception: dto.exception, exception_reason: dto.reason.trim(), updated_by: staff.userId })
       .where('id', '=', id).execute();
     await recordEvent(tx, staff, id, 'exception_raised', { exception: dto.exception, reason: dto.reason.trim() });
-    return this.reload(tx, id);
+    return this.reload(tx, staff, id);
   }
 
   async resolveException(tx: Tx, staff: Principal, id: string, dto: ResolveExceptionDto) {
@@ -340,18 +355,21 @@ export class JobsService {
     await recordEvent(tx, staff, id, 'exception_resolved', {
       exception: job.exception, ...(dto.note ? { note: dto.note.trim() } : {}),
     });
-    return this.reload(tx, id);
+    return this.reload(tx, staff, id);
   }
 
   async events(tx: Tx, staff: Principal, id: string, query: { limit?: number; cursor?: string }) {
     await findJob(tx, staff, id, 'job.view');
     const { offset, fetch } = pageBounds(query);
-    const rows = await tx.selectFrom('job_events')
+    const hidden = RESTRICTED_EVENTS.flatMap(([permission, kinds]) => (staff.permissions[permission] ? [] : kinds));
+    let select = tx.selectFrom('job_events')
       .select(['id', 'kind', 'data', 'actor_id', 'occurred_at', 'at'])
       .where('job_id', '=', id)
       // Events written by one command share a timestamp; the ID keeps the order stable.
       .orderBy(sql`at desc, id`)
-      .offset(offset).limit(fetch).execute();
+      .offset(offset).limit(fetch);
+    if (hidden.length) select = select.where('kind', 'not in', hidden);
+    const rows = await select.execute();
     return toPage(
       rows.map((r) => ({
         id: r.id, kind: r.kind, data: r.data, actorId: r.actor_id,
@@ -388,7 +406,7 @@ function scheduleOf(startsAt: string | null, endsAt: string | null) {
   return { start, end };
 }
 
-function view(job: Omit<Job, 'tenant_id'>) {
+function view(job: Omit<Job, 'tenant_id'>, staff: Principal) {
   return {
     id: job.id,
     number: String(job.number),
@@ -403,8 +421,10 @@ function view(job: Omit<Job, 'tenant_id'>) {
     priority: job.priority,
     startsAt: iso(job.starts_at),
     endsAt: iso(job.ends_at),
-    exception: job.exception,
-    exceptionReason: job.exception_reason,
+    // Left out, not null: null would claim that there is no exception.
+    ...(staff.permissions['exception.view']
+      ? { exception: job.exception, exceptionReason: job.exception_reason }
+      : {}),
     parentJobId: job.parent_job_id,
     actualStartedAt: iso(job.actual_started_at),
     actualCompletedAt: iso(job.actual_completed_at),

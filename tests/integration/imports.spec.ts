@@ -135,6 +135,15 @@ describe('CSV import', () => {
     await f.ok(send('leads', `name\n${'y'.repeat(3 * 1024 * 1024)}`), 413);
   });
 
+  it('refuses a large file of another type without reading it', async () => {
+    for (const kind of ['leads', 'customers']) {
+      const response = await f.api().post(`/api/v1/imports/${kind}`).set('Content-Type', 'image/png')
+        // Otherwise the server hangs up on the unread body before the client sees the answer.
+        .set('Connection', 'keep-alive').set(IDEMPOTENCY_HEADER, randomUUID()).send(Buffer.alloc(10 * 1024 * 1024, 200));
+      expect(response.status).toBe(415);
+    }
+  });
+
   it('keeps bulk customer import from someone limited to their own jobs', async () => {
     const surveyor = await t.createSignedInUser(a, ['surveyor']);
     const response = await t.as(a.host, surveyor.token).post('/api/v1/imports/customers')

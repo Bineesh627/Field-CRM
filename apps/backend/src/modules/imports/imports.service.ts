@@ -12,14 +12,19 @@ import { type ImportKind, readCsv } from './csv.js';
 export class ImportsService {
   constructor(private readonly audit: AuditService) {}
 
-  /** Checks the file can be read, stores it and queues it for the worker. */
-  async queue(tx: Tx, staff: Principal, kind: ImportKind, body: unknown, meta: RequestMeta) {
+  /** Checked before anything else is done with the body. */
+  requireCsv(body: unknown): string {
     if (typeof body !== 'string') {
       throw new AppError(415, 'UNSUPPORTED_UPLOAD', 'Send the file as a text/csv body.');
     }
     if (Buffer.byteLength(body) > MAX_CSV_BYTES) {
       throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'The file is too large.');
     }
+    return body;
+  }
+
+  /** Checks the file can be read, stores it and queues it for the worker. */
+  async queue(tx: Tx, staff: Principal, kind: ImportKind, body: string, meta: RequestMeta) {
     const rows = readCsv(kind, body);
     const { id } = await tx.insertInto('import_jobs')
       .values({

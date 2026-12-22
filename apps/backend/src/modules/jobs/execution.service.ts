@@ -128,6 +128,7 @@ export class ExecutionService {
     if (declared !== attachment.mime_type || detectType(body) !== attachment.mime_type) throw rejected('type');
     if (sha256(body) !== attachment.sha256) throw rejected('checksum');
     if (attachment.upload_state === 'stored') return attachmentView(attachment);
+    if (attachment.superseded_at) throw outdatedSignature();
 
     await this.db.withTenant(staff.tenantId, async (tx) => {
       const job = await findJob(tx, staff, attachment.job_id, 'execution.edit');
@@ -136,12 +137,18 @@ export class ExecutionService {
     await this.storage.put(attachment.storage_key, body, attachment.mime_type);
 
     return this.db.withTenant(staff.tenantId, async (tx) => {
+      // Orders this against a change to the job, which may end a signature still on its way.
+      await tx.selectFrom('jobs').select('id').where('id', '=', attachment.job_id).forUpdate().execute();
       const stored = await tx.updateTable('attachments')
         .set({ upload_state: 'stored', stored_at: new Date() })
-        .where('id', '=', id).where('upload_state', '=', 'pending')
+        .where('id', '=', id).where('upload_state', '=', 'pending').where('superseded_at', 'is', null)
         .returningAll().executeTakeFirst();
-      // A parallel retry of the same bytes got there first.
-      if (!stored) return attachmentView(await this.find(tx, staff, id, 'execution.edit'));
+      if (!stored) {
+        const current = await this.find(tx, staff, id, 'execution.edit');
+        if (current.upload_state !== 'stored') throw outdatedSignature();
+        // A parallel retry of the same bytes got there first.
+        return attachmentView(current);
+      }
       await recordEvent(tx, staff, stored.job_id, 'attachment_stored', { attachmentId: id, kind: stored.kind });
       return attachmentView(stored);
     });
@@ -160,6 +167,9 @@ export class ExecutionService {
     return row;
   }
 }
+
+const outdatedSignature = () =>
+  new AppError(409, 'SIGNATURE_SUPERSEDED', 'The job changed after this was signed. Ask the customer to sign again.');
 
 const rejected = (reason: 'size' | 'type' | 'checksum') =>
   new AppError(400, 'UPLOAD_REJECTED', 'The file does not match what was declared.', { reason });

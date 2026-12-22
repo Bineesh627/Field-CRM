@@ -6,7 +6,7 @@ import { AppError, invalid, notFound, versionConflict } from '../../kernel/error
 import type { RequestMeta } from '../../kernel/request.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { DecideExtraWorkDto, ExtraWorkDto } from './dto.js';
-import { assertOpen, findJob, recordEvent } from './job-core.js';
+import { assertOpen, findJob, recordEvent, supersedeSignature, touchJob } from './job-core.js';
 
 @Injectable()
 export class ExtraWorkService {
@@ -72,7 +72,15 @@ export class ExtraWorkService {
       })
       .where('id', '=', id)
       .returningAll().executeTakeFirstOrThrow();
-    await recordEvent(tx, staff, row.job_id, 'extra_work_decided', { extraWorkId: id, decision });
+    let signatureEnded = false;
+    if (decision === 'approved') {
+      // The price changed: a new job version, so a phone still showing the old one cannot sign it.
+      await touchJob(tx, staff, row.job_id);
+      signatureEnded = await supersedeSignature(tx, row.job_id);
+    }
+    await recordEvent(tx, staff, row.job_id, 'extra_work_decided', {
+      extraWorkId: id, decision, ...(signatureEnded ? { signatureSuperseded: true } : {}),
+    });
     await this.audit.byStaff(tx, staff, `extra_work.${decision}`, 'extra_work', id, meta,
       own ? { selfApproval: true } : {});
     return view(row);

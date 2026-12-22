@@ -89,6 +89,12 @@ describe('request hashing', () => {
     expect(canonicalJson({ a: 1 })).not.toBe(canonicalJson({ a: '1' }));
     expect(canonicalJson({ a: [1, 2] })).not.toBe(canonicalJson({ a: [2, 1] }));
   });
+
+  it('reduces bytes to a digest instead of listing them', () => {
+    const text = canonicalJson({ body: Buffer.alloc(10 * 1024 * 1024, 200) });
+    expect(text.length).toBeLessThan(100);
+    expect(text).not.toBe(canonicalJson({ body: Buffer.alloc(10 * 1024 * 1024, 201) }));
+  });
 });
 
 describe('logging', () => {

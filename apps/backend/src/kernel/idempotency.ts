@@ -10,6 +10,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** JSON with sorted keys, so the same request always hashes the same way. */
 export function canonicalJson(value: unknown): string {
+  // Bytes count as one value. Listing them one by one would exhaust the memory.
+  if (Buffer.isBuffer(value)) return JSON.stringify(`sha256:${sha256(value)}`);
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
   if (value !== null && typeof value === 'object') {
     const entries = Object.entries(value)

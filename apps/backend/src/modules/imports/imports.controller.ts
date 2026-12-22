@@ -35,10 +35,11 @@ export class ImportsController {
     @CurrentStaff() staff: Principal,
     @Meta() meta: RequestMeta,
   ) {
+    const csv = this.imports.requireCsv(request.body);
     return this.idempotency.respond(request, response, 202, async (tx) => {
       // An assigned-scope editor cannot add customers in bulk.
       if (limitedTo(staff, 'customer.edit')) throw forbidden();
-      return this.imports.queue(tx, staff, 'customers', request.body, meta);
+      return this.imports.queue(tx, staff, 'customers', csv, meta);
     });
   }
 
@@ -53,8 +54,9 @@ export class ImportsController {
     @CurrentStaff() staff: Principal,
     @Meta() meta: RequestMeta,
   ) {
+    const csv = this.imports.requireCsv(request.body);
     return this.idempotency.respond(request, response, 202, (tx) =>
-      this.imports.queue(tx, staff, 'leads', request.body, meta),
+      this.imports.queue(tx, staff, 'leads', csv, meta),
     );
   }
 
