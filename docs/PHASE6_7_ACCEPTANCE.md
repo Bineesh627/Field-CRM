@@ -214,7 +214,7 @@ notes and refunds, subject to these conditions.
 
 | # | Requirement | State on 2026-12-23 |
 | --- | --- | --- |
-| 1 | WhatsApp opt-in recording, with source and timestamp | **Built** as step 2 of the plan and tested locally, not yet run on CI. Consent to service messages and to marketing is separate, with source, time, number and history, and the database refuses what has none. Not yet tried with real messages; the wording awaits a lawyer and the Arabic review |
+| 1 | WhatsApp opt-in recording, with source and timestamp | **Built** as step 2 of the plan; CI passed in run 51197337930. Consent to service messages and to marketing is separate, with source, time, number and history, and the database refuses what has none. Not yet tried with real messages; the wording awaits a lawyer and the Arabic review |
 | 2 | Deletion of personal data, and message retention | Not built. Messages are kept without limit |
 | 3 | Arabic review, including bot replies and customer emails | Not started. Those two are not in the review list |
 | 4 | Real Meta integration: registration, webhook subscription, templates, delivery | Not tried. Registration is missing |

@@ -49,7 +49,7 @@ the real AI model has not been asked**, as that needs your Meta app and API key.
 | 4. Field worker app | In progress: built and tested locally; real phones, Arabic review and acceptance open |
 | 5. Customer portal | Complete (approved by the product owner); Arabic review and real-device checks still open |
 | 6. Commercial operations | Conditionally accepted (by the product owner, 2026-12-23); tax invoices are locked until an accountant approves the tax configuration; payment gateway and Arabic review open |
-| 7. WhatsApp and AI | In progress: built, passed CI, **not yet accepted**; opt-in built and not yet on CI; deletion and retention, Arabic review, trials with Meta and Anthropic, AI limits open |
+| 7. WhatsApp and AI | In progress: built, passed CI, **not yet accepted**; opt-in built and passed CI; deletion and retention, Arabic review, trials with Meta and Anthropic, AI limits open |
 
 A phase is marked complete only after its exit criteria pass and you approve it.
 
@@ -426,7 +426,7 @@ D3. Migration `017_whatsapp_consent.sql`; the rules, how they are read and what 
 | Integration, security and sync tests | 457 of 457 pass |
 | Browser journeys | 21 of 21 pass, with a new one for consent in both apps |
 | Existing controls | Tax approval, billing and migrations 001 to 016 unchanged. One WhatsApp test now records consent before it sends a template |
-| CI | Not yet run |
+| CI | Run 51197337930 on `e5efeef` passed: `verify` with the browser tests, `images` and `scan` |
 
 ## What Phase 7 contains
 
@@ -621,4 +621,4 @@ Each has a working behaviour today. Changing one is a change request.
 | 2026-12-23 | Phase 7 CI | `phase-3` pushed at `1f26e3d`; `verify`, `scan` and `images` passed. Awaits acceptance |
 | 2026-12-23 | Decision on Phases 6 and 7 | Phase 6 conditionally accepted with four conditions. Phase 7 not yet accepted; six requirements recorded and planned. No code changed |
 | 2026-12-23 | Lock on invoices with tax | Plan approved; step 1 built with migration 016, an approval card in the tax settings and notices on drafts and quotations; verified as above |
-| 2026-12-23 | WhatsApp opt-in | D3 approved; step 2 built with migration 017, consent cards for staff and in the portal, and the rules enforced by the database for every outgoing message; verified as above. Not yet on CI |
+| 2026-12-23 | WhatsApp opt-in | D3 approved; step 2 built with migration 017, consent cards for staff and in the portal, and the rules enforced by the database for every outgoing message; verified as above. `phase-3` pushed at `e5efeef`; CI passed |

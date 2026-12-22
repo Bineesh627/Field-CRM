@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Date | 2026-12-23 |
-| Status | **Approved** by the product owner on 2026-12-23, with the recommendations for D1 and D2. **D3 was approved on 2026-12-23**, with the rules under step 2. D4 to D9 are still open. **Step 1 is built**, pushed and passed CI. **Step 2 is built** and tested locally, not yet on CI. Steps 3 to 7 have not started |
+| Status | **Approved** by the product owner on 2026-12-23, with the recommendations for D1 and D2. **D3 was approved on 2026-12-23**, with the rules under step 2. D4 to D9 are still open. **Step 1 is built**, pushed and passed CI. **Step 2 is built**, pushed and passed CI. Steps 3 to 7 have not started |
 | Purpose | Meet the six requirements for accepting Phase 7, and enforce the tax condition of Phase 6 |
 | Basis | The decision in [PHASE6_7_ACCEPTANCE.md](PHASE6_7_ACCEPTANCE.md), section 8 |
 
