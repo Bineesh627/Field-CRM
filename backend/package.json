@@ -1,0 +1,53 @@
+{
+  "name": "core-field-backend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "shared/shared-types",
+    "shared/validation",
+    "database",
+    "api"
+  ],
+  "scripts": {
+    "build:packages": "npm run build -w @core-field/validation -w @core-field/shared-types -w @core-field/database",
+    "build": "npm run build:packages && npm run build -w @core-field/backend",
+    "typecheck": "npm run build:packages && npm run typecheck -w @core-field/backend && tsc -p tests/tsconfig.json",
+    "typecheck:sync": "npm run build:packages && tsc -p tests/sync/tsconfig.json",
+    "lint": "npm run build:packages && eslint . --max-warnings=0",
+    "test": "npm run build:packages && vitest run --project unit --project integration --project security",
+    "test:unit": "npm run build:packages && vitest run --project unit",
+    "test:integration": "npm run build:packages && vitest run --project integration",
+    "test:security": "npm run build:packages && vitest run --project security",
+    "test:sync": "npm run build:packages && vitest run --project sync",
+    "db:migrate": "npm run build:packages && node --env-file-if-exists=.env database/dist/cli.js migrate",
+    "db:provision": "npm run build:packages && node --env-file-if-exists=.env database/dist/cli.js provision",
+    "db:check": "npm run build:packages && node --env-file-if-exists=.env database/dist/cli.js check",
+    "start:api": "node --env-file-if-exists=.env api/dist/main.js",
+    "start:worker": "node --env-file-if-exists=.env api/dist/worker.js",
+    "dev:api": "npm run build && node --env-file-if-exists=.env api/dist/main.js",
+    "dev:worker": "npm run build && node --env-file-if-exists=.env api/dist/worker.js"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@nestjs/testing": "^12.7.4",
+    "@swc/core": "^1.16.32",
+    "@types/cookie-parser": "^1.4.10",
+    "@types/express": "^5.0.6",
+    "@types/node": "^24.19.5",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
+    "@types/supertest": "^7.2.1",
+    "eslint": "^10.17.0",
+    "fake-indexeddb": "^6.2.9",
+    "globals": "^17.15.1",
+    "supertest": "^7.3.2",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "unplugin-swc": "^2.0.0",
+    "vitest": "^5.1.2"
+  }
+}

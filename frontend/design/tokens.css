@@ -1,0 +1,147 @@
+/*
+ * Design tokens for the three apps. Change a value here, not in an app's own stylesheet.
+ * Dark is the default. design/theme.ts puts data-theme="light" on <html> for the light one.
+ */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces and text */
+  --bg: #070b16;
+  --surface: #0f1628;
+  --surface-2: #151e35;
+  --field: #0a1020;
+  --glass: rgb(13 19 36 / 0.86);
+  --text: #eef2ff;
+  --muted: #a3aecb;
+  --line: rgb(150 166 255 / 0.15);
+  --line-strong: #6b78a6; /* control borders: 3:1 against a surface */
+
+  /* Accent */
+  --brand: #9aa8ff; /* links and marks: readable on a dark surface */
+  --brand-strong: #c3ccff;
+  --brand-soft: rgb(124 140 255 / 0.16);
+  --brand-line: rgb(140 156 255 / 0.42);
+  --on-brand: #ffffff;
+  --accent: #22d3ee; /* decoration only, never text on light */
+  --gradient: linear-gradient(135deg, #5661f0, #8b3ff0); /* white text passes on both ends */
+  --gradient-mark: linear-gradient(135deg, #6366f1, #22d3ee);
+  --gradient-text: linear-gradient(100deg, #eef2ff 30%, #9aa8ff 70%, #5fe0f5);
+
+  /* Meaning */
+  --danger: #ff8f98;
+  --danger-soft: rgb(255 90 112 / 0.14);
+  --danger-line: rgb(255 116 134 / 0.45);
+  --ok: #5ee0a0;
+  --ok-soft: rgb(46 204 128 / 0.15);
+  --warn: #ffc66e;
+  --warn-soft: rgb(255 176 46 / 0.15);
+  --neutral: #c9d1ea;
+  --neutral-soft: rgb(148 163 200 / 0.16);
+  --highlight: #f2a900;
+
+  /* Navigation chrome */
+  --nav-bg: #0b1122;
+  --nav-raised: rgb(124 140 255 / 0.14);
+  --nav-text: #b9c3e0;
+  --nav-muted: #8692b6;
+  --nav-strong: #ffffff;
+
+  /* Backdrop: two soft lights and a faint grid, painted once and never moved. */
+  --aurora:
+    radial-gradient(60rem 32rem at 88% -12%, rgb(99 102 241 / 0.24), transparent 70%),
+    radial-gradient(46rem 30rem at -8% 108%, rgb(34 211 238 / 0.12), transparent 70%);
+  --grid: rgb(150 166 255 / 0.055);
+  --map-bg: #0b1224;
+  --map-line: rgb(150 166 255 / 0.12);
+
+  /* Spacing, on a 4px step */
+  --s-1: 0.25rem;
+  --s-2: 0.5rem;
+  --s-3: 0.75rem;
+  --s-4: 1rem;
+  --s-5: 1.5rem;
+  --s-6: 2rem;
+  --s-7: 3rem;
+
+  /* Radii */
+  --r-sm: 0.625rem;
+  --r-md: 0.875rem;
+  --r-lg: 1.25rem;
+  --r-full: 999px;
+
+  /* Type */
+  --font: system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Noto Sans Arabic", Tahoma, sans-serif;
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.875rem;
+  --fs-md: 1rem;
+  --fs-lg: 1.125rem;
+  --fs-xl: clamp(1.5rem, 1.25rem + 1vw, 2rem);
+  --fs-stat: clamp(1.9rem, 1.5rem + 1.4vw, 2.5rem);
+
+  /* Layers */
+  --z-map: 3;
+  --z-sticky: 10;
+  --z-bar: 20;
+  --z-scrim: 30;
+  --z-drawer: 40;
+  --z-skip: 50;
+
+  /* Sizes */
+  --tap: 2.75rem; /* 44px: the smallest thing a thumb is asked to hit */
+  --nav-width: 16.5rem;
+  --content-width: 82rem;
+
+  /* Elevation and motion */
+  --shadow-1: inset 0 1px 0 rgb(255 255 255 / 0.045), 0 8px 24px -18px rgb(0 0 0 / 0.8);
+  --shadow-2: 0 22px 48px -20px rgb(0 0 0 / 0.75);
+  --glow: 0 10px 28px -10px rgb(110 99 240 / 0.75);
+  --dur: 180ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f2f4fc;
+  --surface: #ffffff;
+  --surface-2: #f7f8ff;
+  --field: #ffffff;
+  --glass: rgb(255 255 255 / 0.86);
+  --text: #0e1530;
+  --muted: #4a5578;
+  --line: rgb(58 75 214 / 0.13);
+  --line-strong: #7d88a6;
+  --brand: #3f4bd8;
+  --brand-strong: #2c37ac;
+  --brand-soft: #eceefe;
+  --brand-line: #c3c9f6;
+  --gradient-text: linear-gradient(100deg, #0e1530 30%, #3f4bd8 70%, #6b31c9);
+  --danger: #b4232f;
+  --danger-soft: #fdecee;
+  --danger-line: #f1c0c5;
+  --ok: #12673a;
+  --ok-soft: #e3f5ea;
+  --warn: #7a4a00;
+  --warn-soft: #fff1d2;
+  --neutral: #333f5e;
+  --neutral-soft: #e9ecf6;
+  --aurora:
+    radial-gradient(60rem 32rem at 88% -12%, rgb(99 102 241 / 0.17), transparent 70%),
+    radial-gradient(46rem 30rem at -8% 108%, rgb(34 211 238 / 0.14), transparent 70%);
+  --grid: rgb(58 75 214 / 0.05);
+  --map-bg: #e9edf6;
+  --map-line: #d6ddec;
+  --shadow-1: 0 1px 2px rgb(16 24 40 / 0.05), 0 10px 26px -20px rgb(40 52 140 / 0.35);
+  --shadow-2: 0 18px 40px -18px rgb(40 52 140 / 0.3);
+  --glow: 0 10px 24px -12px rgb(86 97 240 / 0.65);
+}
+
+/* Paper is white whatever the screen is. */
+@media print {
+  :root, :root[data-theme] {
+    color-scheme: light;
+    --bg: #fff; --surface: #fff; --surface-2: #fff; --text: #000; --muted: #333; --line: #ccc;
+    --brand: #222; --brand-strong: #000; --brand-soft: #eee; --danger: #8a1520; --ok: #0d4d2b; --warn: #5c3800;
+    --neutral: #222; --neutral-soft: #eee; --danger-soft: #fff; --ok-soft: #fff; --warn-soft: #fff;
+    --gradient-text: none; --aurora: none; --grid: transparent;
+  }
+}

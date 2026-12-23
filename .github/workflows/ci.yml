@@ -33,10 +33,19 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm run build
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+            package-lock.json
+      - run: npm run install:all
+      - run: npm run check:shared
+      - run: npm run build:all
+      # The backend and the frontend are checked each on its own; the root holds the browser journeys.
+      - run: npm run lint && npm run typecheck && npm run typecheck:sync
+        working-directory: backend
+      - run: npm run lint && npm run typecheck && npm test
+        working-directory: frontend
+      - run: npm run lint && npm run typecheck
       - name: Start object storage
         run: |
           printf '{"identities":[{"name":"app","credentials":[{"accessKey":"core-field-test","secretKey":"test-only-storage-secret"}],"actions":["Admin","Read","Write","List"]}]}' > "$RUNNER_TEMP/s3.json"
@@ -44,7 +53,8 @@ jobs:
             chrislusf/seaweedfs:3.97 server -s3 -dir=/data -s3.config=/etc/s3.json
           timeout 60 sh -c 'until curl -s -o /dev/null http://127.0.0.1:58333/; do sleep 1; done'
       # Each run creates a fresh database and applies migrations 001 onwards.
-      - run: npm test
+      - run: npm test && npm run test:sync
+        working-directory: backend
       # Browser journeys, including a dispatcher's day in English and Arabic.
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test
@@ -59,7 +69,10 @@ jobs:
         with:
           node-version: 24
       - name: Dependency scan
-        run: npm audit --audit-level=high
+        run: |
+          npm audit --audit-level=high
+          npm audit --audit-level=high --prefix backend
+          npm audit --audit-level=high --prefix frontend
       - name: Secret scan
         run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.28.0 git /repo --redact --no-banner
 
@@ -67,5 +80,5 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -f infrastructure/docker/Dockerfile --target api .
-      - run: docker build -f infrastructure/docker/Dockerfile --target web .
+      - run: docker build -f backend/docker/Dockerfile backend
+      - run: docker build -f frontend/docker/Dockerfile frontend

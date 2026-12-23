@@ -8,3 +8,4 @@ coverage/
 *.tsbuildinfo
 e2e/.mail/
 e2e/.results/
+.vercel/

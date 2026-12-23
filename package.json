@@ -6,55 +6,27 @@
   "engines": {
     "node": ">=22"
   },
-  "workspaces": [
-    "packages/shared-types",
-    "packages/validation",
-    "infrastructure/database",
-    "apps/backend",
-    "apps/admin-web",
-    "apps/field-pwa",
-    "apps/customer-portal"
-  ],
   "scripts": {
-    "build:packages": "npm run build -w @core-field/validation -w @core-field/shared-types -w @core-field/database",
-    "build": "npm run build:packages && npm run build -w @core-field/backend -w @core-field/admin-web -w @core-field/field-pwa -w @core-field/customer-portal",
-    "typecheck": "npm run build:packages && npm run typecheck -w @core-field/backend -w @core-field/admin-web -w @core-field/field-pwa -w @core-field/customer-portal && tsc -p tests/tsconfig.json && tsc -p e2e/tsconfig.json",
-    "lint": "npm run build:packages && eslint . --max-warnings=0",
-    "test": "npm run build:packages && vitest run",
-    "test:unit": "npm run build:packages && vitest run --project unit --project web --project field --project portal",
-    "test:integration": "npm run build:packages && vitest run --project integration",
-    "test:security": "npm run build:packages && vitest run --project security",
-    "db:migrate": "npm run build:packages && node --env-file-if-exists=.env infrastructure/database/dist/cli.js migrate",
-    "db:provision": "npm run build:packages && node --env-file-if-exists=.env infrastructure/database/dist/cli.js provision",
-    "db:check": "npm run build:packages && node --env-file-if-exists=.env infrastructure/database/dist/cli.js check",
-    "dev:api": "npm run build && node --env-file-if-exists=.env apps/backend/dist/main.js",
-    "dev:worker": "npm run build && node --env-file-if-exists=.env apps/backend/dist/worker.js",
-    "dev:web": "npm run build:packages && npm run dev -w @core-field/admin-web",
-    "dev:field": "npm run build:packages && npm run dev -w @core-field/field-pwa",
-    "dev:portal": "npm run build:packages && npm run dev -w @core-field/customer-portal",
-    "test:sync": "npm run build:packages && vitest run --project sync",
-    "test:e2e": "npm run build && playwright test"
+    "install:all": "npm ci --prefix backend && npm ci --prefix frontend && npm ci",
+    "build:all": "npm run build --prefix backend && npm run build --prefix frontend",
+    "check:shared": "node scripts/check-shared.mjs",
+    "lint": "eslint . --max-warnings=0",
+    "typecheck": "tsc -p e2e/tsconfig.json",
+    "test:e2e": "npm run build:all && playwright test"
   },
   "devDependencies": {
+    "@core-field/shared-types": "file:frontend/shared/shared-types",
+    "@core-field/validation": "file:frontend/shared/validation",
     "@eslint/js": "^10.0.1",
-    "@nestjs/testing": "^12.7.4",
     "@playwright/test": "^1.66.1",
-    "@swc/core": "^1.16.32",
-    "@testing-library/dom": "^10.4.2",
-    "@testing-library/react": "^16.3.3",
-    "@types/cookie-parser": "^1.4.10",
-    "@types/express": "^5.0.6",
     "@types/node": "^24.19.5",
-    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
-    "@types/supertest": "^7.2.1",
+    "bullmq": "^6.9.0",
     "eslint": "^10.17.0",
     "globals": "^17.15.1",
-    "jsdom": "^31.3.0",
-    "supertest": "^7.3.2",
+    "ioredis": "^6.2.0",
+    "pg": "^8.23.1",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.77.0",
-    "unplugin-swc": "^2.0.0",
-    "vitest": "^5.1.2"
+    "typescript-eslint": "^8.77.0"
   }
 }

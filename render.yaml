@@ -1,0 +1,113 @@
+# The backend on Render: API, worker, PostgreSQL and Redis. The frontend is on Vercel (frontend/vercel.json).
+# Database migrations are run from your own computer, so that the database's owner login is in no
+# service: see docs/DEPLOYMENT_GUIDE.md, "Backend on Render". No plan is named, so Render's
+# defaults apply, and they are paid ones. Choose the region before the first deployment.
+
+databases:
+  - name: core-field-db
+    databaseName: core_field
+    user: cf_migrator
+    postgresMajorVersion: '16'
+    region: singapore
+    # Only the services reach it. Add your own address in the dashboard while you run migrations.
+    ipAllowList: []
+
+envVarGroups:
+  - name: core-field-shared
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: '24'
+      - key: PUBLIC_SCHEME
+        value: https
+      - key: STAFF_JWT_SECRET
+        generateValue: true
+      - key: PORTAL_JWT_SECRET
+        generateValue: true
+      # Keep a copy: without it, companies must enter their WhatsApp tokens again.
+      - key: CREDENTIALS_KEY
+        generateValue: true
+      - key: SMTP_PORT
+        value: '465'
+      - key: SMTP_SECURE
+        value: 'true'
+
+services:
+  # Holds waiting jobs, so nothing may be evicted.
+  - type: keyvalue
+    name: core-field-redis
+    region: singapore
+    maxmemoryPolicy: noeviction
+    ipAllowList: []
+
+  - type: web
+    name: core-field-api
+    runtime: node
+    rootDir: backend
+    region: singapore
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node api/dist/main.js
+    healthCheckPath: /health/ready
+    envVars:
+      - fromGroup: core-field-shared
+      - key: REDIS_URL
+        fromService: { type: keyvalue, name: core-field-redis, property: connectionString }
+      # postgres://cf_api_login:<password>@<internal host>:5432/core_field
+      - key: DATABASE_URL
+        sync: false
+      - key: FRONTEND_PROXY_SECRET
+        generateValue: true
+      # Vercel replaces whatever a visitor sends as X-Forwarded-For, and only Vercel gets past the
+      # secret, so the first address in the list is the visitor's however many proxies follow.
+      - key: TRUST_PROXY_HOPS
+        value: '5'
+      - key: BASE_DOMAIN
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      # Render has no file storage of this kind: use Cloudflare R2, AWS S3 or similar.
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_REGION
+        sync: false
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ACCESS_KEY
+        sync: false
+      - key: S3_SECRET_KEY
+        sync: false
+
+  - type: worker
+    name: core-field-worker
+    runtime: node
+    rootDir: backend
+    region: singapore
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node api/dist/worker.js
+    # An import cut off half way may stay "queued".
+    maxShutdownDelaySeconds: 120
+    envVars:
+      - fromGroup: core-field-shared
+      - key: REDIS_URL
+        fromService: { type: keyvalue, name: core-field-redis, property: connectionString }
+      # postgres://cf_worker_login:<password>@<internal host>:5432/core_field
+      - key: DATABASE_URL
+        sync: false
+      - { key: TRUST_PROXY_HOPS, fromService: { type: web, name: core-field-api, envVarKey: TRUST_PROXY_HOPS } }
+      - { key: BASE_DOMAIN, fromService: { type: web, name: core-field-api, envVarKey: BASE_DOMAIN } }
+      - { key: MAIL_FROM, fromService: { type: web, name: core-field-api, envVarKey: MAIL_FROM } }
+      - { key: SMTP_HOST, fromService: { type: web, name: core-field-api, envVarKey: SMTP_HOST } }
+      - { key: SMTP_USER, fromService: { type: web, name: core-field-api, envVarKey: SMTP_USER } }
+      - { key: SMTP_PASSWORD, fromService: { type: web, name: core-field-api, envVarKey: SMTP_PASSWORD } }
+      - { key: S3_ENDPOINT, fromService: { type: web, name: core-field-api, envVarKey: S3_ENDPOINT } }
+      - { key: S3_REGION, fromService: { type: web, name: core-field-api, envVarKey: S3_REGION } }
+      - { key: S3_BUCKET, fromService: { type: web, name: core-field-api, envVarKey: S3_BUCKET } }
+      - { key: S3_ACCESS_KEY, fromService: { type: web, name: core-field-api, envVarKey: S3_ACCESS_KEY } }
+      - { key: S3_SECRET_KEY, fromService: { type: web, name: core-field-api, envVarKey: S3_SECRET_KEY } }

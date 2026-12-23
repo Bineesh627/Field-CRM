@@ -1,0 +1,39 @@
+{
+  "name": "core-field-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "shared/shared-types",
+    "shared/validation",
+    "admin-web",
+    "field-pwa",
+    "customer-portal"
+  ],
+  "scripts": {
+    "build:packages": "npm run build -w @core-field/validation -w @core-field/shared-types",
+    "build": "npm run build:packages && npm run build -w @core-field/admin-web -w @core-field/field-pwa -w @core-field/customer-portal",
+    "build:vercel": "npm run build && node vercel/assemble.mjs",
+    "typecheck": "npm run build:packages && npm run typecheck -w @core-field/admin-web -w @core-field/field-pwa -w @core-field/customer-portal && tsc -p tsconfig.json",
+    "lint": "npm run build:packages && eslint . --max-warnings=0",
+    "test": "npm run build:packages && vitest run",
+    "dev:web": "npm run build:packages && npm run dev -w @core-field/admin-web",
+    "dev:field": "npm run build:packages && npm run dev -w @core-field/field-pwa",
+    "dev:portal": "npm run build:packages && npm run dev -w @core-field/customer-portal"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.5",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "jsdom": "^31.3.0",
+    "vitest": "^5.1.2"
+  }
+}

@@ -7,7 +7,7 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
-import { migrate, provisionLogins } from '@core-field/database';
+import { migrate, provisionLogins } from '../backend/database/dist/index.js';
 import pg from 'pg';
 import { API_PORT, MAIL_DIR, SMTP_PORT, WEB_PORT } from './support/env.js';
 import { OUTSIDE_ENV, startOutside } from './support/outside.js';
@@ -88,12 +88,12 @@ export default async function setup() {
 
   const root = process.cwd();
   const children = [
-    node('apps/backend/dist/main.js', [], root, { DATABASE_URL: urlFor('cf_api_login', PASSWORDS.api) }),
-    node('apps/backend/dist/worker.js', [], root, {
+    node('backend/api/dist/main.js', [], root, { DATABASE_URL: urlFor('cf_api_login', PASSWORDS.api) }),
+    node('backend/api/dist/worker.js', [], root, {
       DATABASE_URL: urlFor('cf_worker_login', PASSWORDS.worker), AI_DATABASE_URL: urlFor('cf_ai_login', PASSWORDS.ai),
     }),
-    node(path.join(root, 'node_modules/vite/bin/vite.js'), ['preview', '--config', path.join(root, 'e2e/preview.config.ts'), '--port', String(WEB_PORT), '--strictPort'],
-      path.join(root, 'apps/admin-web'), { API_PROXY_TARGET: `http://127.0.0.1:${API_PORT}` }),
+    node(path.join(root, 'frontend/node_modules/vite/bin/vite.js'), ['preview', '--config', path.join(root, 'frontend/vite.preview.config.ts'), '--port', String(WEB_PORT), '--strictPort'],
+      path.join(root, 'frontend/admin-web'), { API_PROXY_TARGET: `http://127.0.0.1:${API_PORT}` }),
   ];
 
   const stop = async () => {

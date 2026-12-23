@@ -7,10 +7,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Attachment, FormResponse, Job, JobEvent, Page as PageOf, Reading, Survey } from '@core-field/shared-types';
 import { type BrowserContext, chromium, expect, type Page, test } from '@playwright/test';
-import { MESSAGES, type MessageKey } from '../apps/field-pwa/src/messages.js';
+import { MESSAGES, type MessageKey } from '../frontend/field-pwa/src/messages.js';
 import { filmOfCode } from './support/camera.js';
 import { Line } from './support/line.js';
-import { proxyHeaders } from './support/proxy-headers.js';
+import { proxyHeaders } from '../frontend/proxy-headers.js';
 import { PASSWORD } from './support/env.js';
 import {
   type Caller, createWorkspace, expectNoSidewaysScroll, signIn as signInToOffice, type Staff, words, type Workspace,
@@ -20,7 +20,7 @@ const say = (language: 'en' | 'ar') => (key: MessageKey, values: Record<string, 
   MESSAGES[key][language === 'ar' ? 1 : 0].replace(/\{(\w+)\}/g, (match, name: string) => String(values[name] ?? match));
 const t = say('en');
 const office = words('en');
-const picture = (name: string) => path.resolve('apps/field-pwa/public', name);
+const picture = (name: string) => path.resolve('frontend/field-pwa/public', name);
 
 let workspace: Workspace;
 let admin: Caller;

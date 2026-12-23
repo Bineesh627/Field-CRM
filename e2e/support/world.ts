@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { type APIRequestContext, expect, type Page, request } from '@playwright/test';
 import { CSRF_HEADER, IDEMPOTENCY_HEADER } from '@core-field/validation';
-import { MESSAGES, type MessageKey } from '../../apps/admin-web/src/i18n/messages.js';
+import { MESSAGES, type MessageKey } from '../../frontend/admin-web/src/i18n/messages.js';
 import { API_PORT, MAIL_DIR, PASSWORD, WEB_PORT, ZONE } from './env.js';
 
 export type Language = 'en' | 'ar';

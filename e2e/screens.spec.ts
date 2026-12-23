@@ -1,9 +1,9 @@
 /** Every screen opens without fault in both languages, the remaining editors save, and the customer portal works. */
 import { expect, test } from '@playwright/test';
-import { MESSAGES, type MessageKey } from '../apps/customer-portal/src/messages.js';
+import { MESSAGES, type MessageKey } from '../frontend/customer-portal/src/messages.js';
 import { sevenDaysLater } from './support/erasure.js';
 import { customerWrites, sentTo } from './support/outside.js';
-import { proxyHeaders } from './support/proxy-headers.js';
+import { proxyHeaders } from '../frontend/proxy-headers.js';
 import { type Caller, createWorkspace, expectNoSidewaysScroll, signIn, words, type Workspace } from './support/world.js';
 
 const t = words('en');

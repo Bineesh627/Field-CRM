@@ -312,3 +312,4 @@ These product decisions are still open. Phase 1 could not be built without an an
 | PO-19 | The customer may approve or decline any pending extra work; staff still can. The first decision stands |
 | PO-20 | Invoices and payments exist as read-only tables. Quotations, contracts and creating invoices stay in Phase 6. Renewal is a request category |
 | Links | Seven days by default, 30 at most, usable more than once until then. Sessions last an hour and never outlive the link |
+| 2026-12-23 | Two folders, `backend/` and `frontend/`, each with its own dependencies and its own copy of the shared code, so that each is hosted alone. `scripts/check-shared.mjs` keeps the copies the same. Replaces the single workspace of ADR-013 | Product owner |

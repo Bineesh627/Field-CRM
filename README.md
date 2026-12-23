@@ -6,55 +6,36 @@ that keeps tenants apart. See `docs/` for the architecture and `docs/PROGRESS.md
 
 ## Layout
 
+The backend and the frontend are two folders with their own `package.json`, so each can be installed, built
+and hosted without the other. Run a command from the folder named above it.
+
 | Path | Contents |
 |---|---|
-| `apps/backend` | NestJS API and BullMQ worker |
-| `apps/admin-web` | React admin app |
-| `apps/field-pwa` | Field worker app: installable, works offline |
-| `apps/customer-portal` | Empty until Phase 5 |
-| `packages/shared-types`, `packages/validation` | Code shared by the API and the apps |
-| `infrastructure/database` | SQL migrations, role provisioning, database checks |
-| `infrastructure/docker` | Container images and nginx configuration |
-| `tests` | Integration, security and offline sync tests (unit tests sit beside the source) |
-| `e2e` | Browser journeys |
+| `backend/api` | NestJS API and BullMQ worker |
+| `backend/database` | SQL migrations, role provisioning, database checks |
+| `backend/tests` | Integration, security and offline sync tests (unit tests sit beside the source) |
+| `frontend/admin-web` | React admin app |
+| `frontend/field-pwa` | Field worker app: installable, works offline |
+| `frontend/customer-portal` | Customer portal |
+| `backend/shared`, `frontend/shared` | Code used by both sides, one copy each |
+| `e2e` | Browser journeys through both |
 
-## Run it with Docker
+**Change shared code in both copies.** From the repository folder, `npm run check:shared` fails if they differ, and CI runs it.
 
-Requires Docker with Compose.
+Requires Node 22 or later, and Docker with Compose.
 
-1. Copy `.env.example` to `.env` and replace every `change-me` value. `PORTAL_JWT_SECRET` must differ
-   from `STAFF_JWT_SECRET`; an existing `.env` needs it added.
-2. Start the stack:
+## Backend
+
+In the `backend` folder. Copy `.env.example` to `.env`, replace every `change-me` value and fill in the
+commented "outside Docker" variables. `PORTAL_JWT_SECRET` must differ from `STAFF_JWT_SECRET`.
 
 ```powershell
-docker compose up --build -d
+cd backend
 ```
-
-3. Open http://localhost:8080 and sign up. The confirmation email appears in Mailpit at
-   http://localhost:8025.
-4. Sign in at `http://<your-slug>.localhost:8080`.
-5. Field staff use `http://<your-slug>.localhost:8080/field/`. Installing the app, working offline and the
-   camera need HTTPS on any address other than `localhost`, so real phones need a TLS address.
-6. Customers use `http://<your-slug>.localhost:8080/portal/`. Open a customer, choose **Portal access**
-   and copy or email a link. No password is involved.
-
-The `migrate` service applies migrations and creates the runtime database logins before
-the API and worker start.
-
-PostgreSQL creates its users only when its data volume is empty. If you change
-`POSTGRES_PASSWORD` or `MIGRATOR_PASSWORD` later, change them in the database too, or
-delete the development volume (this deletes all local data).
-
-## Develop
-
-Requires Node 22 or later.
 
 ```powershell
 npm install
 ```
-
-Start the services the code depends on, then apply migrations. Fill in the commented
-"outside Docker" variables in `.env` first.
 
 ```powershell
 docker compose up -d postgres redis mailpit storage
@@ -68,8 +49,8 @@ npm run db:migrate
 npm run db:provision
 ```
 
-Then run each of these in its own terminal. The worker needs its own database login, which
-a variable set in the shell supplies (it takes precedence over `.env`).
+Then the API and the worker, each in its own terminal. The worker needs its own database login, which a
+variable set in the shell supplies (it takes precedence over `.env`).
 
 ```powershell
 npm run dev:api
@@ -79,23 +60,77 @@ npm run dev:api
 $env:DATABASE_URL = "postgres://cf_worker_login:<WORKER_DB_PASSWORD>@127.0.0.1:55432/core_field"; npm run dev:worker
 ```
 
+`npm run build`, `npm run start:api` and `npm run start:worker` do the same in two steps, as a server does.
+
+PostgreSQL creates its users only when its data volume is empty. If you change `POSTGRES_PASSWORD` or
+`MIGRATOR_PASSWORD` later, change them in the database too, or delete the development volume (this deletes
+all local data).
+
+## Frontend
+
+In the `frontend` folder.
+
+```powershell
+cd frontend
+```
+
+```powershell
+npm install
+```
+
+Each app in its own terminal. They forward API calls to `http://127.0.0.1:3000`; for a backend elsewhere,
+set `$env:API_PROXY_TARGET` first.
+
 ```powershell
 npm run dev:web
 ```
-
-The field app has its own server at http://localhost:5174/field/. It has no service worker there; run
-`npm run build` and the Docker stack to try it offline.
 
 ```powershell
 npm run dev:field
 ```
 
-The admin app is then at http://localhost:5173. In development the API describes itself at
-`/api/v1/openapi.json`; a reviewed copy is in `docs/openapi.json`.
+```powershell
+npm run dev:portal
+```
+
+| App | Address | With a company |
+|---|---|---|
+| Admin | http://localhost:5173 | `http://<your-slug>.localhost:5173` |
+| Field | http://localhost:5174/field/ | `http://<your-slug>.localhost:5174/field/` |
+| Portal | http://localhost:5175/portal/ | `http://<your-slug>.localhost:5175/portal/` |
+
+For hosting, set the domain and build. The result is static files in each app's `dist` folder.
+
+```powershell
+$env:VITE_BASE_DOMAIN = "example.com"; npm run build
+```
+
+The server that serves them must also forward `/api`, `/portal/v1`, `/health` and `/webhooks` to the backend,
+so plain static hosting is not enough. [frontend/vercel.json](frontend/vercel.json) does this on Vercel, with
+the backend on Render ([render.yaml](render.yaml)); [frontend/docker](frontend/docker) does it with nginx. See
+[docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md#backend-and-frontend-on-separate-servers).
+
+## Everything with Docker
+
+The backend, in the `backend` folder:
+
+```powershell
+docker compose up --build -d
+```
+
+Then the frontend, in the `frontend` folder:
+
+```powershell
+docker compose up --build -d
+```
+
+Open http://localhost:8080 and sign up. The confirmation email appears in Mailpit at http://localhost:8025.
+Sign in at `http://<your-slug>.localhost:8080`; field staff add `/field/` and customers `/portal/`. Installing
+the field app, working offline and the camera need HTTPS on any address other than `localhost`.
 
 ## WhatsApp and AI
 
-Both are optional and off until they are set up. The variables are explained in `.env.example`.
+Both are optional and off until they are set up. The variables are explained in `backend/.env.example`.
 
 **WhatsApp** needs one Meta app for the whole installation. Set `WHATSAPP_APP_SECRET`,
 `WHATSAPP_VERIFY_TOKEN` and `CREDENTIALS_KEY`, then enter `https://<your domain>/webhooks/whatsapp` and the
@@ -109,9 +144,8 @@ Each company's administrator then agrees under **Settings, AI**.
 
 ## Test
 
-The integration and security suites need a disposable PostgreSQL 16 server, Redis and
-S3-compatible storage. Each run drops and recreates its test database. The storage takes
-about half a minute to start.
+The integration and security suites need a disposable PostgreSQL 16 server, Redis and S3-compatible storage.
+Each run drops and recreates its test database. The storage takes about half a minute to start. In `backend`:
 
 ```powershell
 docker compose --profile test up -d postgres-test storage-test redis
@@ -121,35 +155,33 @@ docker compose --profile test up -d postgres-test storage-test redis
 npm test
 ```
 
-Two parts can be run by themselves. The first drives the field app's sync engine against the real API
-while the network fails on purpose; the second runs both apps in a browser.
+The frontend's tests need no server. In `frontend`:
+
+```powershell
+npm test
+```
+
+Two parts need both folders installed. The first, in `backend`, drives the field app's sync engine against the
+real API while the network fails on purpose:
 
 ```powershell
 npm run test:sync
+```
+
+The second, in the repository folder, runs the apps in a browser:
+
+```powershell
+npm run install:all
 ```
 
 ```powershell
 npm run test:e2e
 ```
 
-Other checks:
+`npm run lint` and `npm run typecheck` work in each of the three folders. In `backend`, `npm run db:check`
+verifies forced row-level security, tenant-aware foreign keys and the grants held by each database role.
 
-```powershell
-npm run lint
-```
-
-```powershell
-npm run typecheck
-```
-
-```powershell
-npm run db:check
-```
-
-`db:check` verifies forced row-level security, tenant-aware foreign keys and the grants held
-by each database role.
-
-After an intended API change, refresh the OpenAPI snapshot and review the diff:
+After an intended API change, refresh the OpenAPI snapshot in `backend` and review the diff:
 
 ```powershell
 $env:UPDATE_OPENAPI = "1"; npx vitest run --project integration openapi; Remove-Item Env:UPDATE_OPENAPI

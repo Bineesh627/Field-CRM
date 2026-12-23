@@ -3,18 +3,14 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/node_modules/**', 'coverage/**'] },
+  { ignores: ['backend/**', 'frontend/**', '**/node_modules/**', 'e2e/.results/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   {
     languageOptions: {
       globals: globals.node,
       parserOptions: {
-        projectService: { allowDefaultProject: [
-          'vitest.config.ts', 'playwright.config.ts', 'apps/admin-web/vite.config.ts',
-          'apps/field-pwa/vite.config.ts', 'apps/field-pwa/vite.sw.config.ts',
-          'apps/customer-portal/vite.config.ts',
-        ] },
+        projectService: { allowDefaultProject: ['playwright.config.ts'] },
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -25,12 +21,8 @@ export default tseslint.config(
     },
   },
   {
-    files: ['apps/admin-web/src/**', 'apps/field-pwa/src/**', 'apps/customer-portal/src/**'],
-    languageOptions: { globals: globals.browser },
-  },
-  {
     // Tests read untyped JSON from HTTP responses and database rows.
-    files: ['tests/**', 'e2e/**', '**/*.spec.ts', '**/*.test.tsx'],
+    files: ['e2e/**'],
     rules: {
       '@typescript-eslint/no-unsafe-assignment': 'off',
       '@typescript-eslint/no-unsafe-member-access': 'off',
