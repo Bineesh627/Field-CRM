@@ -38,6 +38,13 @@ replayed webhooks have no further effect, no AI proposal changes anything until 
 every one is in the audit trail. It has only talked to stand-ins: **no real WhatsApp message has been sent and
 the real AI model has not been asked**, as that needs your Meta app and API key. It is not merged.
 
+**Security and production readiness audit (2026-12-23): not ready for production.** Commit `b2e1da4` was reviewed in 22 areas;
+the audit itself changed no code. No critical finding, 4 high, 14 medium, 7 low. No way to another company's data was found.
+The remediation plan in [SECURITY_AUDIT.md](SECURITY_AUDIT.md), section 8, was approved on 2026-12-23. **Step 1 (SA-01, SA-02,
+SA-05, SA-09) is built, tested and pushed; its CI result is not recorded yet.** Steps 2 to 7 have not started. Two high findings remain: backup and
+production configuration.
+See also [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md) and [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md).
+
 ## Phases
 
 | Phase | Status |
@@ -49,7 +56,7 @@ the real AI model has not been asked**, as that needs your Meta app and API key.
 | 4. Field worker app | In progress: built and tested locally; real phones, Arabic review and acceptance open |
 | 5. Customer portal | Complete (approved by the product owner); Arabic review and real-device checks still open |
 | 6. Commercial operations | Conditionally accepted (by the product owner, 2026-12-23); tax invoices are locked until an accountant approves the tax configuration; payment gateway and Arabic review open |
-| 7. WhatsApp and AI | In progress: built, passed CI, **not yet accepted**; opt-in built and passed CI; deletion and retention built, not yet pushed; Arabic review, trials with Meta and Anthropic, AI limits open |
+| 7. WhatsApp and AI | In progress: built, passed CI, **not yet accepted**; opt-in built and passed CI; deletion and retention built and pushed, CI failed; Arabic review, trials with Meta and Anthropic, AI limits open |
 
 A phase is marked complete only after its exit criteria pass and you approve it.
 
@@ -441,7 +448,7 @@ D4 to D7. Migration `018_erasure_retention.sql`; how the decisions are read and 
 | Integration, security and sync tests | 481 of 481 pass. One, which lists the migrations, failed first and was brought up to date |
 | Browser journeys | 22 of 22 pass, with a new one for holds, erasing and the retention setting. In the first full run the last one failed: the run signed in 51 times and the app allows 50 in 15 minutes. The tests now sign in less often; the limit is unchanged |
 | Existing controls | Tax approval, consent and migrations 001 to 017 unchanged. Tests that list the migrations or the rights were extended |
-| CI | Not run yet: not pushed |
+| CI | Run 51211754431 on `b2e1da4` **failed**: `images` and `scan` passed; `verify` passed lint, types, build and `npm test`, then failed at the browser tests. Which test is not known yet. Open |
 
 ## What Phase 7 contains
 
@@ -588,6 +595,7 @@ Each has a working behaviour today. Changing one is a change request.
 
 ## Waiting on the product owner
 
+0. **Decisions for the remediation plan** in [SECURITY_AUDIT.md](SECURITY_AUDIT.md), section 8. Step 2 needs hosting, a domain, an email provider and the log of the failed CI run.
 1. Answer the unresolved rules above. The audit asked for rules 1, 3, 6 and 10 before Phase 3.
    Phase 3 is accepted; the Arabic review is still wanted.
    Left open when Phase 5 was approved: the Arabic review, real phones and email, and its "To confirm" list.
@@ -639,3 +647,5 @@ Each has a working behaviour today. Changing one is a change request.
 | 2026-12-23 | Lock on invoices with tax | Plan approved; step 1 built with migration 016, an approval card in the tax settings and notices on drafts and quotations; verified as above |
 | 2026-12-23 | WhatsApp opt-in | D3 approved; step 2 built with migration 017, consent cards for staff and in the portal, and the rules enforced by the database for every outgoing message; verified as above. `phase-3` pushed at `e5efeef`; CI passed |
 | 2026-12-23 | Deletion and retention | D4 to D7 approved; step 3 built with migration 018, an erasure card on the customer's page and a privacy page in the settings; verified as above. Not pushed yet |
+| 2026-12-23 | Security and production readiness audit | 25 findings on `b2e1da4`, most reproduced with temporary probes on throwaway databases. 631 tests and 22 browser journeys pass locally; CI on this commit failed. Three documents written. No code changed; the plan awaits approval |
+| 2026-12-23 | Remediation step 1: availability | Imports in batches, database time limits, a share of connections per company, `TRUST_PROXY_HOPS` required in production, uploads checked before they are read, failing companies isolated in the worker. 648 tests and 22 browser journeys pass locally. No migration. Pushed; CI result to be recorded |

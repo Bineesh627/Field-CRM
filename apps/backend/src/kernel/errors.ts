@@ -20,6 +20,9 @@ export const forbidden = () => new AppError(403, 'FORBIDDEN', 'You are not allow
 export const notFound = () => new AppError(404, 'NOT_FOUND', 'Not found.');
 export const rateLimited = () =>
   new AppError(429, 'RATE_LIMITED', 'Too many attempts. Try again later.');
+/** Nothing was changed. The same request may be sent again. */
+export const busy = () =>
+  new AppError(503, 'BUSY', 'The service is busy. Try again in a moment.');
 export const invalid = (message: string, details?: Record<string, unknown>) =>
   new AppError(400, 'VALIDATION_FAILED', message, details);
 /** The caller's copy is out of date. */
@@ -47,6 +50,9 @@ const DATABASE_ERRORS: Record<string, [number, string, string]> = {
   '23P01': [409, 'ASSIGNMENT_OVERLAP', 'That person is already booked for this time.'],
   '40001': [409, 'CONCURRENT_UPDATE', 'The record changed at the same time. Try again.'],
   '40P01': [409, 'CONCURRENT_UPDATE', 'The record changed at the same time. Try again.'],
+  // A statement or a lock took longer than allowed; see database.ts.
+  '57014': [503, 'BUSY', 'The service is busy. Try again in a moment.'],
+  '55P03': [503, 'BUSY', 'The service is busy. Try again in a moment.'],
   // Raised by the triggers of migration 012.
   CF001: [409, 'INSUFFICIENT_STOCK', 'There is not enough free stock at this place.'],
   CF002: [409, 'PAYMENT_EXCEEDS_BALANCE', 'That is more than is still owed.'],

@@ -5,9 +5,11 @@ import { DocumentBuilder, type OpenAPIObject, SwaggerModule } from '@nestjs/swag
 import { ALLOWED_UPLOAD_TYPES, MAX_CSV_BYTES, MAX_UPLOAD_BYTES } from '@core-field/validation';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
+import { bodyGate } from './body-gate.js';
 import type { Config } from './kernel/config.js';
 import { AppError } from './kernel/errors.js';
 import { LOGGER } from './kernel/logger.js';
+import { proxyCheck } from './kernel/proxy-check.js';
 import { requestContext } from './kernel/request.js';
 
 const UPLOAD_ROUTE = /^\/api\/v1\/(attachments\/[^/?]+\/content|sync\/reviews\/[^/?]+\/files\/[^/?]+)\/?(\?|$)/i;
@@ -23,13 +25,18 @@ const accepts = (route: RegExp, types: readonly string[]) => (request: IncomingM
 export function configureApp(app: NestExpressApplication, config: Config): void {
   app.set('trust proxy', config.TRUST_PROXY_HOPS);
   app.use(requestContext(app.get(LOGGER)));
+  if (config.NODE_ENV === 'production') app.use(proxyCheck(app.get(LOGGER)));
   app.use(helmet());
   app.use(cookieParser());
+  const upload = accepts(UPLOAD_ROUTE, ALLOWED_UPLOAD_TYPES);
+  const spreadsheet = accepts(IMPORT_ROUTE, ['text/csv']);
+  const webhook = accepts(WEBHOOK_ROUTE, ['application/json']);
+  app.use(bodyGate(app, config, { staff: (request) => upload(request) || spreadsheet(request), webhook }));
   // Attachment bytes and CSV files arrive as raw bodies with their own limits.
-  app.useBodyParser('raw', { type: accepts(UPLOAD_ROUTE, ALLOWED_UPLOAD_TYPES), limit: MAX_UPLOAD_BYTES });
+  app.useBodyParser('raw', { type: upload, limit: MAX_UPLOAD_BYTES });
   // Meta signs the exact bytes, so they must reach the check unparsed.
-  app.useBodyParser('raw', { type: accepts(WEBHOOK_ROUTE, ['application/json']), limit: '3mb' });
-  app.useBodyParser('text', { type: accepts(IMPORT_ROUTE, ['text/csv']), limit: MAX_CSV_BYTES });
+  app.useBodyParser('raw', { type: webhook, limit: '3mb' });
+  app.useBodyParser('text', { type: spreadsheet, limit: MAX_CSV_BYTES });
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

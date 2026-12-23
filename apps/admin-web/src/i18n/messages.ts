@@ -82,6 +82,7 @@ export const MESSAGES = {
   'error.FORBIDDEN': ['You are not allowed to do that.', 'غير مسموح لك بهذا الإجراء.'],
   'error.NOT_FOUND': ['Not found.', 'غير موجود.'],
   'error.RATE_LIMITED': ['Too many attempts. Try again later.', 'محاولات كثيرة جدًا. حاول لاحقًا.'],
+  'error.BUSY': ['The service is busy. Try again in a moment.', 'الخدمة مشغولة. حاول مجددًا بعد قليل.'],
   'error.CONFLICT': ['A record with these details already exists, or another record prevents this.', 'يوجد سجل بهذه البيانات، أو يمنع سجل آخر هذا التغيير.'],
   'error.INTERNAL_ERROR': ['Something went wrong.', 'حدث خطأ ما.'],
   'error.VERSION_CONFLICT': ['Someone else changed this. The latest copy is loaded; try again.', 'قام شخص آخر بتعديل هذا السجل. تم تحميل أحدث نسخة، حاول مجددًا.'],

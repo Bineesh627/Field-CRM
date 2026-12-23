@@ -1,10 +1,12 @@
 import { PassThrough } from 'node:stream';
 import { isValidSlug } from '@core-field/validation';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { loadConfig } from './config.js';
 import { canonicalJson } from './idempotency.js';
 import { createLogger } from './logger.js';
+import { proxyCheck } from './proxy-check.js';
 import { slugFromHost } from './tenant-resolver.js';
+import { Turns } from './turns.js';
 import { currencyDecimals } from '../modules/tenants/signup.service.js';
 
 const env = {
@@ -42,12 +44,15 @@ describe('environment validation', () => {
       S3_ENDPOINT: 'https://storage.example',
       S3_ACCESS_KEY: 'production-access-key',
       S3_SECRET_KEY: 'production-secret-key',
+      TRUST_PROXY_HOPS: '2',
     };
     expect(() => loadConfig({ ...env, NODE_ENV: 'production' })).toThrow(/S3_ENDPOINT/);
     for (const unsafe of [
       { S3_SECRET_KEY: 'dev-only-storage-secret' },
       { COOKIE_SECURE: 'false' },
       { PUBLIC_SCHEME: 'http' },
+      { TRUST_PROXY_HOPS: '' },
+      { TRUST_PROXY_HOPS: '0' },
       { BASE_DOMAIN: 'localhost' },
       { STAFF_JWT_SECRET: 'change-me'.repeat(5) },
       { PORTAL_JWT_SECRET: 'change-me'.repeat(5) },
@@ -63,6 +68,59 @@ describe('environment validation', () => {
 
   it('keeps idempotency keys for at least 30 days', () => {
     expect(() => loadConfig({ ...env, IDEMPOTENCY_RETENTION_DAYS: '7' })).toThrow();
+  });
+});
+
+describe('proxy check', () => {
+  const requests = (ip: (n: number) => string, path = '/api/v1/me') => {
+    const warn = vi.fn();
+    const next = vi.fn();
+    const check = proxyCheck({ warn } as never);
+    for (let n = 0; n < 1000; n++) check({ ip: ip(n), path }, {} as never, next);
+    expect(next).toHaveBeenCalledTimes(1000);
+    return warn;
+  };
+
+  it('warns once when most requests seem to come from one private address', () => {
+    for (const ip of ['172.18.0.5', '::ffff:10.0.0.7', 'fd00::1']) {
+      const warn = requests((n) => (n % 3 ? ip : `203.0.113.${n % 250}`));
+      expect(warn, ip).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0]![0]).toEqual({ address: ip });
+    }
+  });
+
+  it('is silent for visitors with addresses of their own, one busy office and health checks', () => {
+    expect(requests((n) => `203.0.113.${n % 250}`)).not.toHaveBeenCalled();
+    expect(requests(() => '203.0.113.9')).not.toHaveBeenCalled();
+    expect(requests((n) => `10.0.0.${n % 250}`)).not.toHaveBeenCalled();
+    expect(requests(() => '172.18.0.5', '/health/ready')).not.toHaveBeenCalled();
+  });
+});
+
+describe('turns', () => {
+  it('limits each key on its own and serves those waiting in order', async () => {
+    const turns = new Turns(2, 1000);
+    const [first, second] = [await turns.take('a'), await turns.take('a')];
+    const order: number[] = [];
+    const waiting = [1, 2].map((n) => turns.take('a').then((release) => (order.push(n), release)));
+    (await turns.take('b'))();
+    expect(order).toEqual([]);
+    first();
+    first(); // Giving it back twice frees one place only.
+    const third = await waiting[0]!;
+    expect(order).toEqual([1]);
+    second();
+    (await waiting[1]!)();
+    third();
+    expect(order).toEqual([1, 2]);
+  });
+
+  it('gives up after the waiting time, and the place is not lost', async () => {
+    const turns = new Turns(1, 20);
+    const release = await turns.take('a');
+    await expect(turns.take('a')).rejects.toMatchObject({ status: 503, code: 'BUSY' });
+    release();
+    (await turns.take('a'))();
   });
 });
 

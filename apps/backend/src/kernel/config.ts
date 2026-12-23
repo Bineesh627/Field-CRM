@@ -22,6 +22,8 @@ const schema = z
     REFRESH_TOKEN_TTL_DAYS: integer(1, 90, 14),
     SESSION_ABSOLUTE_TTL_DAYS: integer(1, 365, 60),
     COOKIE_SECURE: z.stringbool().default(true),
+    // How many proxies stand in front of the API. Too low, and all visitors share one address and its
+    // limits; too high, and a visitor can invent an address.
     TRUST_PROXY_HOPS: integer(0, 5, 0),
     SMTP_HOST: z.string().min(1),
     SMTP_PORT: integer(1, 65535, 587),
@@ -78,6 +80,8 @@ const schema = z
     if (!env.COOKIE_SECURE) fail('COOKIE_SECURE', 'must be true in production');
     if (env.PUBLIC_SCHEME !== 'https') fail('PUBLIC_SCHEME', 'must be https in production');
     if (env.BASE_DOMAIN === 'localhost') fail('BASE_DOMAIN', 'cannot be localhost in production');
+    // The API speaks plain HTTP, so in production at least one proxy ends HTTPS in front of it.
+    if (env.TRUST_PROXY_HOPS < 1) fail('TRUST_PROXY_HOPS', 'must be set to the number of proxies in front of the API in production');
     for (const name of ['STAFF_JWT_SECRET', 'PORTAL_JWT_SECRET'] as const) {
       if (/change[-_]?me/i.test(env[name])) fail(name, 'is a placeholder');
     }

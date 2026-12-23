@@ -37,6 +37,7 @@ export const MESSAGES = {
   'error.FEEDBACK_EXISTS': ['We already have your feedback for this job.', 'وصلنا تقييمك لهذا العمل من قبل.'],
   'error.JOB_NOT_FINISHED': ['You can rate the work once it is finished.', 'يمكنك تقييم العمل بعد انتهائه.'],
   'error.RATE_LIMITED': ['Too many attempts. Wait a while, then try again.', 'محاولات كثيرة. انتظر قليلًا ثم حاول مجددًا.'],
+  'error.BUSY': ['The service is busy. Try again in a moment.', 'الخدمة مشغولة. حاول مجددًا بعد قليل.'],
   'error.NO_CHANNEL': ['This company does not use WhatsApp here yet.', 'لا تستخدم هذه الشركة واتساب هنا بعد.'],
   'error.PHONE_NOT_INTERNATIONAL': ['Ask the company to add your mobile number with its country code.', 'اطلب من الشركة إضافة رقم هاتفك المتحرك مع رمز الدولة.'],
   'error.NUMBER_NOT_YOURS': ['This number is linked to another customer. Ask the company to correct that. To stop messages now, send STOP on WhatsApp.', 'هذا الرقم مرتبط بعميل آخر. اطلب من الشركة تصحيح ذلك. ولإيقاف الرسائل الآن، أرسل "إيقاف" عبر واتساب.'],

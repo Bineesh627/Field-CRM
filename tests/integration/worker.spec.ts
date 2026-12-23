@@ -95,6 +95,38 @@ describe('cleanup', () => {
   });
 });
 
+describe('a company whose work fails', () => {
+  /** Fails in the first company of the list; whether a or b comes after it, somebody does. */
+  const failing = (tenantId: string) => new Proxy(t.workerDb, {
+    get: (db, name) => name === 'withTenant'
+      ? (id: string, work: Parameters<Database['withTenant']>[1]) => (id === tenantId ? Promise.reject(new Error('broken company')) : db.withTenant(id, work))
+      : Reflect.get(db, name, db),
+  });
+
+  it('does not stop the relay for the others', async () => {
+    await t.deliverOutbox();
+    for (const [broken, healthy] of [[a, b], [b, a]] as const) {
+      await t.createUser(healthy, ['dispatcher']);
+      const relayed: OutboxJob[] = [];
+      const queue = { add: (_: string, data: OutboxJob) => Promise.resolve(relayed.push(data)) };
+      await expect(relayOutbox(failing(broken.id), queue as never)).rejects.toThrow('relay failed: broken company');
+      expect(relayed.map((job) => job.tenantId)).toEqual([healthy.id]);
+    }
+  });
+
+  it('does not stop the clean-up for the others', async () => {
+    for (const [broken, healthy] of [[a, b], [b, a]] as const) {
+      const key = randomUUID();
+      await admin.query(
+        `INSERT INTO idempotency_keys (tenant_id,principal_id,key,request_hash,created_at) VALUES ($1,$2,$3,'old', now() - interval '31 days')`,
+        [healthy.id, healthy.adminId, key],
+      );
+      await expect(cleanup({ config: t.config, db: failing(broken.id) })).rejects.toThrow('cleanup failed: broken company');
+      expect((await admin.query('SELECT 1 FROM idempotency_keys WHERE key = $1', [key])).rowCount).toBe(0);
+    }
+  });
+});
+
 describe('document numbers', () => {
   it('are unique and gapless per tenant under parallel use', async () => {
     const db = new Database(t.config);

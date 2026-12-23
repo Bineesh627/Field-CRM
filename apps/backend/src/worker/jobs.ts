@@ -59,10 +59,12 @@ export async function listTenantIds(db: Database): Promise<string[]> {
 
 /**
  * Moves committed outbox events to the queue (ADR-015). The job ID is the event ID, so a
- * crash between enqueueing and committing cannot duplicate a waiting job.
+ * crash between enqueueing and committing cannot duplicate a waiting job. One company's failure
+ * does not hold up the others.
  */
 export async function relayOutbox(db: Database, queue: Pick<Queue, 'add'>): Promise<number> {
   let published = 0;
+  const failures: unknown[] = [];
   for (const tenantId of await listTenantIds(db)) {
     published += await db.withTenant(tenantId, async (tx) => {
       const events = await tx
@@ -89,8 +91,12 @@ export async function relayOutbox(db: Database, queue: Pick<Queue, 'add'>): Prom
           .execute();
       }
       return events.length;
+    }).catch((error: unknown) => {
+      failures.push(error);
+      return 0;
     });
   }
+  if (failures.length) throw new AggregateError(failures, `relay failed: ${(failures[0] as Error).message}`);
   return published;
 }
 
@@ -184,10 +190,11 @@ export async function abandonOutboxJob(deps: WorkerDeps, job: OutboxJob, error?:
  * retry issues a fresh one and retires the previous one.
  */
 export async function handleOutboxJob(deps: WorkerDeps, job: OutboxJob): Promise<void> {
-  // Waits for the model, so it must not hold this transaction open.
-  const run = await deps.db.withTenant(job.tenantId, (tx) => tx.selectFrom('outbox').select('payload')
-    .where('id', '=', job.outboxId).where('topic', '=', 'ai.requested').executeTakeFirst());
-  if (run) return runRequest(deps, job.tenantId, (run.payload as { runId: string }).runId);
+  // These two open transactions of their own: one waits for the model, the other works in batches.
+  const own = await deps.db.withTenant(job.tenantId, (tx) => tx.selectFrom('outbox').select(['topic', 'payload'])
+    .where('id', '=', job.outboxId).where('topic', 'in', ['ai.requested', 'import.requested']).executeTakeFirst());
+  if (own?.topic === 'ai.requested') return runRequest(deps, job.tenantId, (own.payload as { runId: string }).runId);
+  if (own) return importProcessor().run(deps.db, job.tenantId, (own.payload as { importId: string }).importId);
   const mail = await deps.db.withTenant(job.tenantId, async (tx) => {
     const event = await tx
       .selectFrom('outbox')
@@ -195,11 +202,6 @@ export async function handleOutboxJob(deps: WorkerDeps, job: OutboxJob): Promise
       .where('id', '=', job.outboxId)
       .executeTakeFirst();
     if (!event) return null;
-    if (event.topic === 'import.requested') {
-      const { importId } = event.payload as { importId: string };
-      await importProcessor().run(tx, job.tenantId, importId);
-      return null;
-    }
     if (event.topic === 'whatsapp.event') {
       await whatsappEvents(deps).process(tx, job.tenantId, (event.payload as { eventId: string }).eventId);
       return null;
@@ -277,9 +279,13 @@ async function portalMail(deps: WorkerDeps, tx: Tx, tenantId: string, linkId: st
   return portalLinkMail(link.sent_to, link.name, portalUrl(deps.config, link.slug, token), until);
 }
 
-/** Deletes expired keys, tokens, sessions, delivered events and old texts, one tenant at a time. */
+/**
+ * Deletes expired keys, tokens, sessions, delivered events and old texts, one tenant at a time.
+ * One company's failure does not hold up the others.
+ */
 export async function cleanup(deps: Pick<WorkerDeps, 'config' | 'db'>, now = new Date()): Promise<void> {
   const daysAgo = (days: number) => new Date(now.getTime() - days * 86_400_000);
+  const failures: unknown[] = [];
   for (const tenantId of await listTenantIds(deps.db)) {
     await deps.db.withTenant(tenantId, async (tx) => {
       await tx
@@ -295,7 +301,9 @@ export async function cleanup(deps: Pick<WorkerDeps, 'config' | 'db'>, now = new
       // The messages stay, and with them what makes a late repeat harmless.
       await tx.deleteFrom('webhook_events').where('status', '=', 'processed').where('processed_at', '<', daysAgo(30)).execute();
       await tx.deleteFrom('bot_sessions').where('expires_at', '<', now).execute();
-    });
-    await deps.db.withTenant(tenantId, (tx) => expireTexts(tx, new AuditService(), tenantId));
+    }).catch((error: unknown) => failures.push(error));
+    await deps.db.withTenant(tenantId, (tx) => expireTexts(tx, new AuditService(), tenantId))
+      .catch((error: unknown) => failures.push(error));
   }
+  if (failures.length) throw new AggregateError(failures, `cleanup failed: ${(failures[0] as Error).message}`);
 }

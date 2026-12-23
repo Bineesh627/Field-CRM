@@ -52,7 +52,7 @@ Responses never include stack traces, SQL errors, secrets, storage paths or hint
 
 Rev 3 says a 409 returns the current record; the Revision 4 example returns only `current_version`. Proposed: both, with the record in `details.current`, filtered to what the caller may see.
 
-Proposed error codes beyond the example: `VALIDATION_FAILED`, `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `IDEMPOTENCY_KEY_MISMATCH`, `RATE_LIMITED`, `ASSIGNMENT_OVERLAP`, `STAFF_UNAVAILABLE`, `TRANSITION_NOT_ALLOWED`, `TRANSITION_REQUIREMENTS_MISSING`, `LEAD_ALREADY_CONVERTED`, `JOB_REASSIGNED`, `JOB_CANCELLED`, `STOCK_INSUFFICIENT`, `PAYMENT_EXCEEDS_BALANCE`, `LAST_ADMIN_PROTECTED`, `SELF_APPROVAL_FORBIDDEN`, `DEVICE_REVOKED`, `SUGGESTION_STALE`.
+Proposed error codes beyond the example: `VALIDATION_FAILED`, `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `IDEMPOTENCY_KEY_MISMATCH`, `RATE_LIMITED`, `BUSY` (503: nothing was changed, send the same request again), `ASSIGNMENT_OVERLAP`, `STAFF_UNAVAILABLE`, `TRANSITION_NOT_ALLOWED`, `TRANSITION_REQUIREMENTS_MISSING`, `LEAD_ALREADY_CONVERTED`, `JOB_REASSIGNED`, `JOB_CANCELLED`, `STOCK_INSUFFICIENT`, `PAYMENT_EXCEEDS_BALANCE`, `LAST_ADMIN_PROTECTED`, `SELF_APPROVAL_FORBIDDEN`, `DEVICE_REVOKED`, `SUGGESTION_STALE`.
 
 ### Lists
 
@@ -104,7 +104,7 @@ be read with `job.view`.
 | `POST /customers/:id/archive`, `/restore` | `customer.archive` | Ver |
 | `POST /assets`, `PATCH /assets/:id` | `asset.edit` | I on create, Ver on update |
 | `POST /assets/:id/archive`, `/restore` | `asset.archive` | Ver |
-| `POST /imports/customers`, `GET /imports/customers/:id` | `customer.edit` (not assigned scope to import) | I; `text/csv`; 202, runs in the worker |
+| `POST /imports/customers`, `GET /imports/customers/:id` | `customer.edit` (not assigned scope to import) | I; `text/csv`; 202, runs in the worker in batches of 50 rows; an interrupted import goes on after the last batch |
 | `POST /imports/leads`, `GET /imports/leads/:id` | `lead.edit` | I; `text/csv`; 202 |
 | `POST /leads`, `PATCH /leads/:id` | `lead.edit` | I on create, Ver on update |
 | `PUT /leads/:id/assignee`, `/follow-up` | `lead.edit` | Ver |

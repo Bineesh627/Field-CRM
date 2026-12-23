@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { loadConfig } from './kernel/config.js';
-import { Database } from './kernel/database/database.js';
+import { Database, WORKER_LIMITS } from './kernel/database/database.js';
 import { createLogger } from './kernel/logger.js';
 import { RedisService } from './kernel/redis.js';
 import { Storage } from './kernel/storage.js';
@@ -15,10 +15,10 @@ import { abandonOutboxJob, carryOutErasures, cleanup, deliverMessages, handleOut
 async function main(): Promise<void> {
   const config = loadConfig();
   const logger = createLogger(config);
-  const db = new Database(config);
+  const db = new Database(config, WORKER_LIMITS);
   await db.assertSafeLogin();
   // The model reads through a login of its own that can propose and nothing else.
-  const aiDb = config.AI_DATABASE_URL ? new Database({ ...config, DATABASE_URL: config.AI_DATABASE_URL, DATABASE_POOL_MAX: 2 }) : null;
+  const aiDb = config.AI_DATABASE_URL ? new Database({ ...config, DATABASE_URL: config.AI_DATABASE_URL, DATABASE_POOL_MAX: 2 }, WORKER_LIMITS) : null;
   if (aiDb) await assertAiLogin(aiDb);
   const redis = new RedisService(config);
   const storage = new Storage(config);

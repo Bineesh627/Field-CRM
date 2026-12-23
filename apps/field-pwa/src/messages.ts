@@ -245,6 +245,7 @@ export const MESSAGES = {
   'error.unknown': ['That did not work. Try again.', 'لم تنجح العملية. حاول مرة أخرى.'],
   'error.INVALID_CREDENTIALS': ['The email or password is not right.', 'البريد الإلكتروني أو كلمة المرور غير صحيحة.'],
   'error.RATE_LIMITED': ['Too many attempts. Try again later.', 'محاولات كثيرة. حاول لاحقاً.'],
+  'error.BUSY': ['The service is busy. Try again in a moment.', 'الخدمة مشغولة. حاول مجددًا بعد قليل.'],
   'error.DEVICE_REVOKED': ['This phone may no longer be used. Contact your office.', 'لم يعد مسموحاً باستخدام هذا الهاتف. تواصل مع المكتب.'],
   'error.NOT_FIELD_ROLE': ['This app is for field staff. Your role has no field work.', 'هذا التطبيق للموظفين الميدانيين، ودورك لا يشمل العمل الميداني.'],
   'error.SESSION_BLOCKED': ['This phone may no longer record work.', 'لم يعد مسموحاً بتسجيل العمل على هذا الهاتف.'],
