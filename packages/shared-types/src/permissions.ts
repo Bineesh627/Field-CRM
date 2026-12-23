@@ -29,6 +29,7 @@ const MATRIX = {
   'customer.edit': ['all', '-', 'all', 'all', '-', 'asg', '-', '-'],
   'asset.edit': ['all', '-', 'all', 'all', '-', 'asg', '-', '-'],
   'customer.archive': ['all', '-', '-', '-', '-', '-', '-', '-'],
+  'customer.erase': ['all', '-', '-', '-', '-', '-', '-', '-'],
   'asset.archive': ['all', '-', '-', '-', '-', '-', '-', '-'],
   'job.view': ['all', 'all', 'all', 'all', 'asg', 'asg', 'all', 'all'],
   'job.create': ['all', 'all', 'all', 'all', '-', '-', '-', '-'],

@@ -8,6 +8,7 @@ export const RUNTIME_ROLES = [
   'cf_ai',
   'cf_worker',
   'cf_provisioner',
+  'cf_eraser',
   'cf_api_login',
   'cf_worker_login',
   'cf_ai_login',
@@ -105,6 +106,10 @@ export const EXPECTED_API_GRANTS: Record<string, string> = {
   ai_settings: 'SIU',
   ai_runs: 'SIU',
   ai_suggestions: 'SIU',
+  // Closing a hold or a request, and ticking off a file, are granted per column.
+  customer_holds: 'SI',
+  erasure_requests: 'SI',
+  erasure_files: 'S',
   pgmigrations: '',
 };
 
@@ -131,6 +136,54 @@ export const EXPECTED_AI_COLUMNS: Record<string, string[]> = {
   job_sla_instances: ['tenant_id', 'job_id', 'status', 'response_breached_at', 'resolution_breached_at'],
 };
 
+/**
+ * Everything the erasing role may change, column by column (migration 018). It holds texts, the marks
+ * that say they are gone, and no amount, number, tax or date of the books.
+ */
+export const EXPECTED_ERASER_COLUMNS: Record<string, string[]> = {
+  customers: ['name', 'phone', 'email', 'address', 'lat', 'lng', 'notes', 'archived_at', 'erased_at'],
+  customer_contacts: ['name', 'title', 'phone', 'email'],
+  customer_locations: ['label', 'address', 'lat', 'lng'],
+  customer_holds: ['reason'],
+  assets: ['code', 'name', 'attributes'],
+  leads: ['name', 'phone', 'email', 'service', 'notes', 'source', 'conversion_source', 'lost_reason', 'status', 'next_follow_up_at'],
+  lead_activities: ['details'],
+  jobs: ['description', 'exception_reason', 'cancellation_reason'],
+  job_events: ['data'],
+  job_form_responses: ['answers'],
+  attachments: ['signer_name', 'signed_scope', 'superseded_at'],
+  extra_work: ['description', 'decision_note', 'status', 'decided_at'],
+  job_readings: ['name', 'unit'],
+  job_surveys: ['comment'],
+  job_feedback: ['comment'],
+  sync_reviews: ['operations', 'resolution_note', 'outcome'],
+  sync_review_files: ['signer_name', 'signed_scope'],
+  service_tickets: ['subject', 'description', 'resolution_summary', 'status', 'closed_at'],
+  contracts: ['name', 'notes', 'cancellation_reason'],
+  quotation_revisions: ['notes', 'decision_note'],
+  quotation_lines: ['description'],
+  invoice_lines: ['description'],
+  invoices: ['notes', 'void_reason', 'snapshot'],
+  payments: ['payment_reference'],
+  payment_events: ['detail'],
+  refunds: ['reference', 'reason'],
+  credit_notes: ['reason'],
+  invoice_reminders: ['sent_to'],
+  stock_movements: ['note'],
+  stock_use_holds: ['note'],
+  whatsapp_contacts: ['phone', 'provider_user_id', 'profile_name', 'needs_person_at'],
+  whatsapp_consents: ['phone', 'provider_user_id', 'wording', 'note'],
+  messages: ['body', 'parameters', 'provider_id', 'error', 'error_code', 'status', 'next_attempt_at', 'failed_at'],
+  ai_runs: ['instructions'],
+  ai_suggestions: ['payload', 'source_refs', 'review_note', 'result', 'status', 'texts_removed_at'],
+  export_jobs: ['status', 'content'],
+  idempotency_keys: ['response_body'],
+  audit_log: ['changes', 'ip_address', 'user_agent'],
+  erasure_requests: ['status', 'erased_at'],
+};
+const ERASER_DELETES = ['bot_sessions', 'portal_links', 'portal_sessions', 'webhook_events'];
+const ERASER_INSERTS = ['erasure_files', 'whatsapp_consents'];
+
 interface TableRow {
   name: string;
   kind: string;
@@ -146,7 +199,7 @@ const ALSO_CUSTOMER_DATA = new Set([
   'customers', 'payments', 'quotation_revisions', 'quotation_lines', 'invoice_lines', 'invoice_line_taxes',
   'credit_note_lines', 'refunds', 'payment_events', 'items', 'stock_locations', 'stock_balances',
   'purchase_orders', 'purchase_order_lines', 'goods_receipts', 'goods_receipt_lines', 'export_jobs',
-  'tax_approvals', 'whatsapp_channels', 'message_templates', 'webhook_events', 'bot_sessions', 'ai_settings', 'ai_runs', 'ai_suggestions',
+  'erasure_files', 'tax_approvals', 'whatsapp_channels', 'message_templates', 'webhook_events', 'bot_sessions', 'ai_settings', 'ai_runs', 'ai_suggestions',
 ]);
 
 interface PolicyRow {
@@ -250,13 +303,14 @@ export async function checkRuntimeRoles(db: ClientBase): Promise<string[]> {
   );
   violations.push(...owned.rows.map((r) => `${r.owner} owns ${r.name}`));
 
-  const provisioner = await db.query<{ name: string }>(
-    `SELECT rolname AS name FROM pg_roles
-     WHERE rolname = ANY($1) AND rolname <> 'cf_provisioner'
-       AND pg_has_role(oid, 'cf_provisioner', 'MEMBER')`,
-    [RUNTIME_ROLES],
-  );
-  violations.push(...provisioner.rows.map((r) => `${r.name} is a member of cf_provisioner`));
+  for (const special of ['cf_provisioner', 'cf_eraser']) {
+    const members = await db.query<{ name: string }>(
+      `SELECT rolname AS name FROM pg_roles
+       WHERE rolname = ANY($1) AND rolname <> $2 AND pg_has_role(oid, $2::name, 'MEMBER')`,
+      [RUNTIME_ROLES, special],
+    );
+    violations.push(...members.rows.map((r) => `${r.name} is a member of ${special}`));
+  }
   return violations;
 }
 
@@ -306,6 +360,20 @@ export async function checkGrants(db: ClientBase): Promise<string[]> {
     }
   }
 
+  const eraser = await db.query<{ table: string; column: string; updates: boolean; inserts: boolean; deletes: boolean }>(
+    `SELECT c.relname AS table, a.attname AS column, has_column_privilege('cf_eraser', c.oid, a.attnum, 'UPDATE') AS updates,
+            has_column_privilege('cf_eraser', c.oid, a.attnum, 'INSERT') AS inserts,
+            has_table_privilege('cf_eraser', c.oid, 'DELETE') OR has_table_privilege('cf_eraser', c.oid, 'TRUNCATE') AS deletes
+     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_attribute a ON a.attrelid = c.oid
+     WHERE n.nspname = 'public' AND c.relkind IN ('r','p') AND a.attnum > 0 AND NOT a.attisdropped`,
+  );
+  for (const r of eraser.rows) {
+    const wanted = EXPECTED_ERASER_COLUMNS[r.table]?.includes(r.column) ?? false;
+    if (r.updates !== wanted) violations.push(`cf_eraser on ${r.table}.${r.column}: ${r.updates ? 'may' : 'cannot'} change it`);
+    if (r.inserts !== ERASER_INSERTS.includes(r.table)) violations.push(`cf_eraser on ${r.table}: INSERT is ${r.inserts}`);
+    if (r.deletes !== ERASER_DELETES.includes(r.table)) violations.push(`cf_eraser on ${r.table}: DELETE is ${r.deletes}`);
+  }
+
   const functions: Array<[string, string, boolean]> = [
     ['cf_api', 'lookup_tenant(text)', true],
     ['cf_api', 'signup_tenant(text,text,text,text,text,text,text)', true],
@@ -322,6 +390,14 @@ export async function checkGrants(db: ClientBase): Promise<string[]> {
     ['cf_api', 'company_uses_whatsapp()', true],
     ['public', 'company_uses_whatsapp()', false],
     ['cf_ai', 'whatsapp_refusal(uuid,uuid,uuid,text,timestamptz)', false],
+    ['cf_worker', 'erase_customer(uuid)', true],
+    ['cf_api', 'erase_customer(uuid)', false],
+    ['cf_ai', 'erase_customer(uuid)', false],
+    ['public', 'erase_customer(uuid)', false],
+    ['cf_worker', 'expire_texts()', true],
+    ['cf_api', 'expire_texts()', false],
+    ['cf_ai', 'expire_texts()', false],
+    ['public', 'expire_texts()', false],
     ['cf_ai', 'list_tenant_ids()', false],
     ['cf_ai', 'lookup_tenant(text)', false],
     ['cf_ai', 'signup_tenant(text,text,text,text,text,text,text)', false],

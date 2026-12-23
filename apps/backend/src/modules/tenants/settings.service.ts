@@ -33,6 +33,8 @@ export class SettingsService {
       timezone: row.timezone,
       locale: row.locale,
       documentDetails: row.document_details,
+      messageRetentionMonths: row.message_retention_months,
+      invoiceBuyerYears: row.invoice_buyer_years,
     };
   }
 
@@ -55,6 +57,7 @@ export class SettingsService {
       timezone: dto.timezone,
       locale: dto.locale,
       document_details: dto.documentDetails === undefined ? undefined : trimmed(dto.documentDetails),
+      message_retention_months: dto.messageRetentionMonths,
     };
     const set = Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== undefined));
     if (Object.keys(set).length === 0) return before;

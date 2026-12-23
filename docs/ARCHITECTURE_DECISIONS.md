@@ -67,7 +67,7 @@ PO-01 to PO-12 are Revision 4 §12, in its order. PO-13 is from Revision 3. The 
 | PO-27 | 6 | KPI definitions: first-time-fix denominator, revisit window, arrival tolerance. How is customer feedback collected? |
 | PO-30 | 7 | WhatsApp provider, AI provider, consent to send customer data to an AI model, and whether the bot serves staff, customers or both. **Decided 2026-12-23** (see Phase 7 decisions) |
 | PO-28 | Production | Platform operator: who can suspend, support or close a tenant? Is subscription billing in scope? |
-| PO-29 | Production | Hosting region, data residency, retention and deletion rules, RPO and RTO |
+| PO-29 | Production | Hosting region, data residency, retention and deletion rules, RPO and RTO. **Partly decided 2026-12-23**: deletion and message retention (D4 to D7). The legal period for invoices is still open |
 
 ## 2. Technical decisions
 
@@ -142,6 +142,10 @@ Built with these defaults, **awaiting confirmation**:
 | PO-30 | Agreement per company, details removed | Off until an administrator turns it on. Names, phone numbers, emails and addresses on record are replaced before anything is sent |
 | PO-30 | The bot answers customers | Menu only, no model. Sessions belong to a WhatsApp contact, not to a staff user as the draft schema had it |
 | D3 | WhatsApp opt-in for every conversation the company starts (2026-12-23) | Service and marketing consent are separate, and kept in an append-only history. Replies within 24 hours of the customer's message need none. The database refuses what has no consent. Rules and readings: [PHASE7_COMPLETION_PLAN.md](PHASE7_COMPLETION_PLAN.md), step 2 |
+| D4 | Erasing a customer blanks personal text and keeps the rows (2026-12-23) | Amounts, dates and numbers stay, so the books still add up. The role `cf_eraser` can change only the listed columns |
+| D5 | Buyers on issued invoices stay as long as the law requires (2026-12-23) | The years are unknown, so nothing is removed. `tenants.invoice_buyer_years` is empty and no login of the program can set it |
+| D6 | Message texts are kept 12 months, or 1 to 60 as each company chooses (2026-12-23) | The worker removes older texts and AI requests. A hold on a customer stops it |
+| D7 | No erasing with open jobs or unsettled invoices (2026-12-23) | Checked when asked and again when carried out. Readings: [PHASE7_COMPLETION_PLAN.md](PHASE7_COMPLETION_PLAN.md), step 3 |
 | G-25 | Events for unknown numbers are acknowledged and not stored | They belong to no company. The log counts them without their content |
 | C-24 | `cf_ai` reads selected columns, `leads` included | Narrower than the architecture's whole tables: no names, contact details, money or secrets |
 

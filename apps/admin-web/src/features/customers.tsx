@@ -13,6 +13,7 @@ import { useDebounced, useListState } from '../ui/list-state.js';
 import { SuggestionsCard } from './ai.js';
 import { ConsentCard } from './consent.js';
 import { MessageHistoryCard } from './messages.js';
+import { ErasureCard } from './erasure.js';
 import { PortalAccessCard } from './portal.js';
 import { MoneyCard } from './quotations.js';
 import { JobDialog, StatusBadge } from './shared.js';
@@ -43,7 +44,7 @@ export function CustomerList() {
                 sorting={list.sorting}
                 empty={list.get('q') ? t('state.noMatches') : undefined}
                 columns={[
-                  { header: t('common.name'), sort: 'name', cell: (c) => <><Link to={`/customers/${c.id}`}><bdi>{c.name}</bdi></Link> {c.archived && <Badge>{t('common.archived')}</Badge>}</> },
+                  { header: t('common.name'), sort: 'name', cell: (c) => <><Link to={`/customers/${c.id}`}><bdi>{c.name}</bdi></Link> {c.erased ? <Badge tone="danger">{t('erasure.erased')}</Badge> : c.archived && <Badge>{t('common.archived')}</Badge>}</> },
                   { header: t('common.phone'), cell: (c) => <Ltr>{c.phone ?? '—'}</Ltr> },
                   { header: t('common.email'), cell: (c) => <Ltr>{c.email ?? '—'}</Ltr> },
                   { header: t('common.address'), cell: (c) => <bdi>{c.address ?? '—'}</bdi> },
@@ -213,7 +214,7 @@ function CustomerView({ customer }: { customer: Detail }) {
         <Card title={t('customer.details')} actions={
           <>
             {editable && <Button variant="secondary" onClick={() => setEditing({ kind: 'customer' })}>{t('common.edit')}</Button>}
-            {can('customer.archive') && (
+            {can('customer.archive') && !customer.erased && (
               <Button variant={customer.archived ? 'secondary' : 'danger'}
                 onClick={() => write.mutate(commands.archiveCustomer(customer.id, customer.version, !customer.archived))}>
                 {t(customer.archived ? 'common.restore' : 'common.archive')}
@@ -222,7 +223,7 @@ function CustomerView({ customer }: { customer: Detail }) {
           </>
         }>
           <ErrorNote error={write.error} />
-          {customer.archived && <Badge>{t('common.archived')}</Badge>}
+          {customer.erased ? <Badge tone="danger">{t('erasure.erased')}</Badge> : customer.archived && <Badge>{t('common.archived')}</Badge>}
           <dl className="facts">
             <dt>{t('common.phone')}</dt><dd><Ltr>{customer.phone ?? '—'}</Ltr></dd>
             <dt>{t('common.email')}</dt><dd><Ltr>{customer.email ?? '—'}</Ltr></dd>
@@ -244,12 +245,12 @@ function CustomerView({ customer }: { customer: Detail }) {
           </Card>
         )}
         <MoneyCard customer={[customer.id, customer.name]} archived={customer.archived} />
-        {can('message.view') && <MessageHistoryCard customerId={customer.id} />}
+        {can('message.view') && <MessageHistoryCard customerId={customer.id} closed={customer.erased} />}
         <SuggestionsCard targetId={customer.id} kinds={['message_draft', 'service_recommendation']} open={!customer.archived} />
       </div>
       <div>
-        {can('message.view') && <ConsentCard who={{ customerId: customer.id }} />}
-        {can('portal.manage') && <PortalAccessCard customerId={customer.id} email={customer.email} archived={customer.archived} />}
+        {can('message.view') && !customer.erased && <ConsentCard who={{ customerId: customer.id }} />}
+        {can('portal.manage') && !customer.erased && <PortalAccessCard customerId={customer.id} email={customer.email} archived={customer.archived} />}
         <Card title={t('customer.locations')} actions={editable && <Button variant="secondary" onClick={() => setEditing({ kind: 'location' })}>{t('customer.addLocation')}</Button>}>
           {!customer.locations.length && <Empty />}
           <ul className="plain">
@@ -299,6 +300,7 @@ function CustomerView({ customer }: { customer: Detail }) {
             </Loaded>
           </Card>
         )}
+        {can('customer.erase') && <ErasureCard customerId={customer.id} shownErased={customer.erased} />}
       </div>
       {editing?.kind === 'customer' && <CustomerDialog customer={customer} onClose={close} />}
       {editing?.kind === 'contact' && <ContactDialog customerId={customer.id} contact={editing.contact} onClose={close} />}

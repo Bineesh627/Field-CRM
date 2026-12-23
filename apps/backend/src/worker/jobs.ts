@@ -5,6 +5,7 @@ import { randomToken, sha256 } from '../kernel/auth/crypto.js';
 import { type Config, portalUrl, webUrl } from '../kernel/config.js';
 import type { Database, Tx } from '../kernel/database/database.js';
 import type { RedisService } from '../kernel/redis.js';
+import type { Storage } from '../kernel/storage.js';
 import { abandonRequest, runRequest } from '../modules/ai/generator.js';
 import type { AiModel } from '../modules/ai/model.js';
 import { AiError } from '../modules/ai/output.js';
@@ -24,6 +25,7 @@ import {
   escalationMail, invitationMail, invoiceReminderMail, passwordResetMail, portalLinkMail,
 } from '../modules/notifications/messages.js';
 import { ExportsService } from '../modules/reports/exports.service.js';
+import { expireTexts, runErasures } from '../modules/privacy/erasure.runner.js';
 import { TicketsService } from '../modules/portal/tickets.service.js';
 import { SlaService } from '../modules/sla/sla.service.js';
 import { sendDue } from '../modules/whatsapp/delivery.service.js';
@@ -37,6 +39,7 @@ export interface WorkerDeps {
   db: Database;
   mailer: Mailer;
   redis: RedisService;
+  storage: Pick<Storage, 'delete'>;
   whatsapp: WhatsAppProvider;
   /** Both are missing where the AI worker is not set up; requests then say so. */
   aiDb: Database | null;
@@ -119,6 +122,15 @@ export async function sweep(deps: Pick<WorkerDeps, 'db'>, now = new Date()): Pro
     }
   }
   if (failures.length) throw new AggregateError(failures, `sweep failed: ${(failures[0] as Error).message}`);
+}
+
+/** Erases the customers whose waiting time is over, and their files. One company after another. */
+export async function carryOutErasures(deps: Pick<WorkerDeps, 'db' | 'storage'>, now = new Date()): Promise<void> {
+  const failures: unknown[] = [];
+  for (const tenantId of await listTenantIds(deps.db)) {
+    await runErasures(deps, new AuditService(), tenantId, now).catch((error: unknown) => failures.push(error));
+  }
+  if (failures.length) throw new AggregateError(failures, `erasing failed: ${(failures[0] as Error).message}`);
 }
 
 function whatsappEvents(deps: Pick<WorkerDeps, 'db' | 'redis'>): EventsService {
@@ -265,7 +277,7 @@ async function portalMail(deps: WorkerDeps, tx: Tx, tenantId: string, linkId: st
   return portalLinkMail(link.sent_to, link.name, portalUrl(deps.config, link.slug, token), until);
 }
 
-/** Deletes expired keys, tokens, sessions and delivered events, one tenant at a time. */
+/** Deletes expired keys, tokens, sessions, delivered events and old texts, one tenant at a time. */
 export async function cleanup(deps: Pick<WorkerDeps, 'config' | 'db'>, now = new Date()): Promise<void> {
   const daysAgo = (days: number) => new Date(now.getTime() - days * 86_400_000);
   for (const tenantId of await listTenantIds(deps.db)) {
@@ -284,5 +296,6 @@ export async function cleanup(deps: Pick<WorkerDeps, 'config' | 'db'>, now = new
       await tx.deleteFrom('webhook_events').where('status', '=', 'processed').where('processed_at', '<', daysAgo(30)).execute();
       await tx.deleteFrom('bot_sessions').where('expires_at', '<', now).execute();
     });
+    await deps.db.withTenant(tenantId, (tx) => expireTexts(tx, new AuditService(), tenantId));
   }
 }

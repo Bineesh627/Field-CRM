@@ -1,6 +1,7 @@
 /** Every screen opens without fault in both languages, the remaining editors save, and the customer portal works. */
 import { expect, test } from '@playwright/test';
 import { MESSAGES, type MessageKey } from '../apps/customer-portal/src/messages.js';
+import { sevenDaysLater } from './support/erasure.js';
 import { customerWrites, sentTo } from './support/outside.js';
 import { proxyHeaders } from './support/proxy-headers.js';
 import { type Caller, createWorkspace, expectNoSidewaysScroll, signIn, words, type Workspace } from './support/world.js';
@@ -22,7 +23,7 @@ test.describe.configure({ mode: 'serial' });
 
 test.beforeAll(async () => {
   workspace = await createWorkspace('screens');
-  admin = await workspace.as(workspace.admin.email);
+  admin = workspace.owner;
   const customer = await admin.post<{ id: string }>('/api/v1/customers', { name: 'Harbour Offices', phone: '+971500000003' });
   const lead = await admin.post<{ id: string }>('/api/v1/leads', { name: 'Palm Clinic', phone: '+971500000004' });
   const asset = await admin.post<{ id: string }>('/api/v1/assets', { customerId: customer.id, name: 'Rooftop unit' });
@@ -73,7 +74,7 @@ test.beforeAll(async () => {
     '/', '/leads', `/leads/${lead.id}`, '/customers', `/customers/${customer.id}`, '/assets', `/assets/${asset.id}`,
     '/jobs', `/jobs/${job.id}`, '/requests', '/dispatch', '/calendar', '/calendar?view=month', '/map', '/team/leave', '/team/shifts', '/team/attendance',
     '/workflows', '/workflows/new', `/workflows/${types[0]!.workflowId}`, '/job-types', '/forms', '/forms/new',
-    `/forms/${types[0]!.formTemplateId}`, '/staff', '/staff/roles', '/staff/devices', '/reviews', '/settings', '/settings/tax', '/settings/localization', '/audit',
+    `/forms/${types[0]!.formTemplateId}`, '/staff', '/staff/roles', '/staff/devices', '/reviews', '/settings', '/settings/tax', '/settings/localization', '/settings/privacy', '/audit',
   ];
 });
 
@@ -469,4 +470,59 @@ test('no invoice with tax is issued until an administrator records an accountant
   await page.getByRole('button', { name: t('settings.addRate') }).click();
   await expect(card).toContainText(t('taxLock.state.changed'));
   await approveTax();
+});
+
+test('a customer is put on hold, then erased after the waiting time, and the company sets how long texts are kept', async ({ page }) => {
+  const customer = await admin.post<{ id: string }>('/api/v1/customers', { name: 'Yusuf Departing', phone: '+971500000077', notes: 'Gate code 4711' });
+  const types = await admin.get<Array<{ id: string; workflowId: string }>>('/api/v1/job-types');
+  const job = await admin.post<{ id: string; version: number }>('/api/v1/jobs', { customerId: customer.id, jobTypeId: types[0]!.id });
+  await signIn(page, workspace, workspace.admin.email);
+  const open = () => page.goto(`${workspace.url}/customers/${customer.id}`);
+  const card = page.getByRole('region', { name: t('erasure.title') });
+  const dialog = page.getByRole('dialog');
+
+  await open();
+  await expect(card).toContainText('Open jobs: 1');
+  await expect(card.getByRole('button', { name: t('erasure.start') })).toBeDisabled();
+  const { statuses } = await admin.get<{ statuses: Array<{ id: string; category: string }> }>(`/api/v1/workflows/${types[0]!.workflowId}`);
+  await admin.post(`/api/v1/jobs/${job.id}/transitions`, { version: job.version, toStatusId: statuses.find((s) => s.category === 'cancelled')!.id, reason: 'Moving away' });
+
+  await open();
+  await card.getByRole('button', { name: t('erasure.hold') }).click();
+  await dialog.getByLabel(t('common.reason')).fill('A dispute about the last visit');
+  await dialog.getByRole('button', { name: t('erasure.hold') }).click();
+  await expect(card).toContainText('A dispute about the last visit');
+  await expect(card.getByRole('button', { name: t('erasure.start') })).toHaveCount(0);
+  await card.getByRole('button', { name: t('erasure.lift') }).click();
+
+  const request = async () => {
+    await card.getByRole('button', { name: t('erasure.start') }).click();
+    await expect(dialog).toContainText(t('erasure.outOfReach.backups'));
+    await expect(dialog).toContainText(t('erasure.buyerKept'));
+    await dialog.getByLabel(t('erasure.sure')).check();
+    await dialog.getByRole('button', { name: t('erasure.request') }).click();
+    await expect(card.getByRole('status')).toContainText('Requested by');
+  };
+  await request();
+  await card.getByRole('button', { name: t('erasure.cancel') }).click();
+  await expect(card.getByRole('status')).toHaveCount(0);
+  await request();
+
+  await sevenDaysLater(customer.id);
+  await expect(async () => {
+    await open();
+    await expect(card).toContainText(t('erasure.filesLeft'), { timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
+  await expect(page.locator('main')).not.toContainText(/Yusuf|0077|4711/);
+  await expect(page.getByRole('button', { name: t('messages.write') })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: t('common.restore') })).toHaveCount(0);
+  await expectNoSidewaysScroll(page);
+
+  await page.goto(`${workspace.url}/settings/privacy`);
+  await expect(page.getByRole('region', { name: t('erasure.list') }).getByRole('listitem').first()).toContainText(t('erasure.nameless'));
+  await page.getByLabel(t('settings.retention')).fill('6');
+  await page.getByRole('button', { name: t('common.save') }).click();
+  await expect(page.getByRole('status').filter({ hasText: t('state.saved') })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel(t('settings.retention'))).toHaveValue('6');
 });

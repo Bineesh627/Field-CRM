@@ -400,7 +400,7 @@ describe('the database', () => {
         await old.query(`INSERT INTO whatsapp_contacts (tenant_id,phone,opted_out_at,last_inbound_at)
           VALUES ($1,'971500000001','2026-12-01T10:00:00Z',now()), ($1,'971500000002',NULL,now())`, [id]);
       }
-      expect(await migrate(urlOf(migratorUrl))).toEqual(['017_whatsapp_consent']);
+      expect(await migrate(urlOf(migratorUrl))).toEqual(['017_whatsapp_consent', '018_erasure_retention']);
       const { rows } = await old.query(`SELECT x.slug, c.phone, c.purpose, c.status, c.source, c.obtained_at, w.opted_out_at
         FROM whatsapp_consents c JOIN tenants x ON x.id = c.tenant_id JOIN whatsapp_contacts w ON w.id = c.contact_id ORDER BY 1, 3`);
       const at = new Date('2026-12-01T10:00:00Z');

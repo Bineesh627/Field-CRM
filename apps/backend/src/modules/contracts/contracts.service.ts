@@ -42,6 +42,8 @@ export class ContractsService {
     let select = this.query(tx).offset(offset).limit(fetch);
     select = query.dueBy
       ? select.where('c.next_visit_on', '<=', query.dueBy).where(CONTRACT_STATE, '=', 'active')
+          // Nobody can be visited any more, and the contract can no longer be changed.
+          .where('k.erased_at', 'is', null)
           // A visit that already has an open job is planned, and must not be offered again.
           .where((eb) => eb.not(eb.exists(eb.selectFrom('jobs as j')
             .innerJoin('workflow_statuses as s', (join) => join.onRef('s.tenant_id', '=', 'j.tenant_id').onRef('s.id', '=', 'j.status_id'))

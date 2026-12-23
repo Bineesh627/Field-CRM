@@ -31,6 +31,7 @@ const ALLOWED: Record<string, string[]> = {
   sync: ['audit', 'jobs', 'workflows'],
   portal: ['audit', 'jobs', 'billing'],
   whatsapp: ['audit', 'customers', 'portal'],
+  privacy: ['audit', 'customers'],
   ai: ['audit', 'crm', 'customers', 'sla', 'whatsapp'],
 };
 

@@ -1,4 +1,4 @@
-import { MAX_TAX_COMPONENTS, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '@core-field/validation';
+import { MAX_RETENTION_MONTHS, MAX_TAX_COMPONENTS, MIN_RETENTION_MONTHS, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '@core-field/validation';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
@@ -165,6 +165,13 @@ export class UpdateSettingsDto {
   @IsString()
   @MaxLength(2000)
   documentDetails?: string | null;
+
+  @ApiPropertyOptional({ minimum: MIN_RETENTION_MONTHS, maximum: MAX_RETENTION_MONTHS, description: 'How long texts of messages and AI requests are kept' })
+  @Optional()
+  @IsInt()
+  @Min(MIN_RETENTION_MONTHS)
+  @Max(MAX_RETENTION_MONTHS)
+  messageRetentionMonths?: number;
 }
 
 /** Up to numeric(7,4). Sent as a string so it never passes through floating point. */

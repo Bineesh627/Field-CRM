@@ -81,6 +81,8 @@ export default async function setup() {
     S3_SECRET_KEY: 'test-only-storage-secret',
     ...OUTSIDE_ENV,
   };
+  // For e2e/support/erasure.ts, which moves time on. The tests run in processes that inherit these.
+  Object.assign(process.env, { E2E_ADMIN_URL: Object.assign(new URL(adminUrl), { pathname: `/${name}` }).toString(), E2E_REDIS_URL: env['REDIS_URL'], E2E_QUEUE_PREFIX: name });
   const node = (script: string, args: string[], cwd: string, extra: NodeJS.ProcessEnv) =>
     spawn(process.execPath, [script, ...args], { cwd, env: { ...env, ...extra }, stdio: ['ignore', 'ignore', 'inherit'] });
 

@@ -5,7 +5,7 @@ import type {
   JobFeedback, JobSla, JobType, Lead, LeadTimelineEntry, OperationsReport, Page, PortalLink, PurchaseOrder, PurchaseOrderDetail, Quotation,
   QuotationDetail, Reading, RoleLabel, SalesReport, ServiceRequest, SlaPolicy, StockLevel, StockLocation, StockMovement, StockReport,
   StockReservation, StockUseHold, Survey, SyncReview, SyncReviewDetail, TaxApproval, TaxRate, TechnicianMetrics, TenantSettings, UserSummary, Workflow,
-  AiRun, AiSettings, Conversation, Message, MessageTemplate, Suggestion, WebhookEvent, WhatsAppConsents, WhatsAppSetup,
+  AiRun, AiSettings, Conversation, CustomerErasure, ErasureRequest, Message, MessageTemplate, Suggestion, WebhookEvent, WhatsAppConsents, WhatsAppSetup,
 } from '@core-field/shared-types';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { api, apiBlob } from './client.js';
@@ -24,6 +24,9 @@ export const useLeadActivities = (id: string) =>
 export const useCustomers = (params: Params, enabled = true) =>
   useGet<Page<Customer>>('customers', enabled ? withParams(`${V1}/customers`, params) : null);
 export const useCustomer = (id: string | null) => useGet<CustomerDetail>('customers', at('customers', id));
+
+export const useErasure = (customerId: string) => useGet<CustomerErasure>('erasure', `${V1}/customers/${customerId}/erasure`);
+export const useErasures = () => useGet<Page<ErasureRequest>>('erasure', withParams(`${V1}/erasures`, { limit: 100 }));
 
 export const useAssets = (params: Params, enabled = true) =>
   useGet<Page<Asset>>('assets', enabled ? withParams(`${V1}/assets`, params) : null);
@@ -233,6 +236,10 @@ export const commands = {
   updateSettings: (body: unknown) => patch('settings', body),
   createTaxRate: (body: unknown) => post('tax-rates', body),
   updateTaxRate: (id: string, body: unknown) => patch(`tax-rates/${id}`, body),
+  requestErasure: (customerId: string) => post(`customers/${customerId}/erasure`, {}),
+  cancelErasure: (customerId: string) => post(`customers/${customerId}/erasure/cancel`, {}),
+  placeHold: (customerId: string, reason: string) => post(`customers/${customerId}/hold`, { reason }),
+  liftHold: (customerId: string) => post(`customers/${customerId}/hold/lift`, {}),
   approveTax: (body: unknown) => post('tax-approval', body),
   withdrawTaxApproval: (body: unknown) => post('tax-approval/withdraw', body),
   setReminderRules: (offsetDays: number[]) => put('payment-reminder-rules', { offsetDays }),

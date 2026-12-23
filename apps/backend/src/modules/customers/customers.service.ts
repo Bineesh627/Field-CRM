@@ -43,7 +43,7 @@ export const duplicateCustomer = (matches: CustomerMatch[]) =>
   });
 
 const CUSTOMER_COLUMNS = [
-  'id', 'name', 'phone', 'email', 'address', 'lat', 'lng', 'notes', 'archived_at', 'version',
+  'id', 'name', 'phone', 'email', 'address', 'lat', 'lng', 'notes', 'archived_at', 'erased_at', 'version',
   'created_at',
 ] as const;
 
@@ -364,7 +364,7 @@ export class CustomersService {
 
 interface CustomerRow {
   id: string; name: string; phone: string | null; email: string | null; address: string | null;
-  lat: string | null; lng: string | null; notes: string | null; archived_at: Date | null;
+  lat: string | null; lng: string | null; notes: string | null; archived_at: Date | null; erased_at: Date | null;
   version: number; created_at: Date;
 }
 
@@ -381,6 +381,7 @@ export function view(row: CustomerRow) {
     lng: num(row.lng),
     notes: row.notes,
     archived: row.archived_at !== null,
+    erased: row.erased_at !== null,
     version: row.version,
     createdAt: row.created_at.toISOString(),
   };

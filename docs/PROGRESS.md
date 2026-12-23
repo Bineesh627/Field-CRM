@@ -49,7 +49,7 @@ the real AI model has not been asked**, as that needs your Meta app and API key.
 | 4. Field worker app | In progress: built and tested locally; real phones, Arabic review and acceptance open |
 | 5. Customer portal | Complete (approved by the product owner); Arabic review and real-device checks still open |
 | 6. Commercial operations | Conditionally accepted (by the product owner, 2026-12-23); tax invoices are locked until an accountant approves the tax configuration; payment gateway and Arabic review open |
-| 7. WhatsApp and AI | In progress: built, passed CI, **not yet accepted**; opt-in built and passed CI; deletion and retention, Arabic review, trials with Meta and Anthropic, AI limits open |
+| 7. WhatsApp and AI | In progress: built, passed CI, **not yet accepted**; opt-in built and passed CI; deletion and retention built, not yet pushed; Arabic review, trials with Meta and Anthropic, AI limits open |
 
 A phase is marked complete only after its exit criteria pass and you approve it.
 
@@ -428,6 +428,21 @@ D3. Migration `017_whatsapp_consent.sql`; the rules, how they are read and what 
 | Existing controls | Tax approval, billing and migrations 001 to 016 unchanged. One WhatsApp test now records consent before it sends a template |
 | CI | Run 51197337930 on `e5efeef` passed: `verify` with the browser tests, `images` and `scan` |
 
+### Deletion and retention (2026-12-23)
+
+Requirement 2 for accepting Phase 7, built as step 3 of [PHASE7_COMPLETION_PLAN.md](PHASE7_COMPLETION_PLAN.md) after decisions
+D4 to D7. Migration `018_erasure_retention.sql`; how the decisions are read and what is out of reach are in the plan.
+
+| Check | Result |
+| --- | --- |
+| `tests/integration/erasure.spec.ts` | 24 of 24 pass. A customer with a full history is searched for in every text column and in the file storage |
+| Books | The finance and stock reports are identical before and after |
+| Unit and app tests | 150 of 150 pass |
+| Integration, security and sync tests | 481 of 481 pass. One, which lists the migrations, failed first and was brought up to date |
+| Browser journeys | 22 of 22 pass, with a new one for holds, erasing and the retention setting. In the first full run the last one failed: the run signed in 51 times and the app allows 50 in 15 minutes. The tests now sign in less often; the limit is unchanged |
+| Existing controls | Tax approval, consent and migrations 001 to 017 unchanged. Tests that list the migrations or the rights were extended |
+| CI | Not run yet: not pushed |
+
 ## What Phase 7 contains
 
 Migrations `014_whatsapp.sql` and `015_ai_suggestions.sql`. The request calls them 012 and 013; those numbers were
@@ -581,7 +596,8 @@ Each has a working behaviour today. Changing one is a change request.
 4. Confirm ADR-022 to ADR-024 as built in Phase 4.
    For Phase 6 (conditionally accepted): its "To confirm" list, the tax rules, rates and invoice fields for the UAE and
    India, and the choice of a payment gateway.
-   For Phase 7 (not yet accepted): decisions D4 to D9 in [PHASE7_COMPLETION_PLAN.md](PHASE7_COMPLETION_PLAN.md),
+   For Phase 7 (not yet accepted): decisions D8 and D9 in [PHASE7_COMPLETION_PLAN.md](PHASE7_COMPLETION_PLAN.md),
+   for how many years the law wants the buyer kept on invoices (D5, ask a lawyer for each country),
    its "To confirm" list, a Meta app, an Anthropic API key and a native speaker for the Arabic.
 5. Housekeeping: the architecture filename (R-02) and the default branch (R-03; the checkout is on `master`).
 
@@ -622,3 +638,4 @@ Each has a working behaviour today. Changing one is a change request.
 | 2026-12-23 | Decision on Phases 6 and 7 | Phase 6 conditionally accepted with four conditions. Phase 7 not yet accepted; six requirements recorded and planned. No code changed |
 | 2026-12-23 | Lock on invoices with tax | Plan approved; step 1 built with migration 016, an approval card in the tax settings and notices on drafts and quotations; verified as above |
 | 2026-12-23 | WhatsApp opt-in | D3 approved; step 2 built with migration 017, consent cards for staff and in the portal, and the rules enforced by the database for every outgoing message; verified as above. `phase-3` pushed at `e5efeef`; CI passed |
+| 2026-12-23 | Deletion and retention | D4 to D7 approved; step 3 built with migration 018, an erasure card on the customer's page and a privacy page in the settings; verified as above. Not pushed yet |

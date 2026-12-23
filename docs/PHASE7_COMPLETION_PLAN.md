@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Date | 2026-12-23 |
-| Status | **Approved** by the product owner on 2026-12-23, with the recommendations for D1 and D2. **D3 was approved on 2026-12-23**, with the rules under step 2. D4 to D9 are still open. **Step 1 is built**, pushed and passed CI. **Step 2 is built**, pushed and passed CI. Steps 3 to 7 have not started |
+| Status | **Approved** by the product owner on 2026-12-23, with the recommendations for D1 and D2. **D3 was approved on 2026-12-23**, with the rules under step 2. **D4 to D7 were approved on 2026-12-23** as recommended. D8 and D9 are still open. **Step 1 is built**, pushed and passed CI. **Step 2 is built**, pushed and passed CI. **Step 3 is built** and tested on this machine, not yet pushed. Steps 4 to 7 have not started |
 | Purpose | Meet the six requirements for accepting Phase 7, and enforce the tax condition of Phase 6 |
 | Basis | The decision in [PHASE6_7_ACCEPTANCE.md](PHASE6_7_ACCEPTANCE.md), section 8 |
 
@@ -29,10 +29,10 @@ Anthropic, and AI limits and failure handling.
 | D1 | What does "tax invoicing disabled" stop | Issuing any invoice whose lines carry a tax rate. Drafts and invoices without tax stay possible | Step 1 |
 | D2 | Who unlocks it | An administrator of the company, who records the accountant's name, the date and the country. Changing a rate, its parts or the rounding locks it again | Step 1 |
 | D3 | Which messages need an opt-in. **Approved 2026-12-23** | Every message the company starts. Answers within 24 hours of the customer's own message do not | Step 2 |
-| D4 | Erase customers or anonymise them | Anonymise: names, contact details, texts, photos and signatures go; amounts, dates and numbers stay, so the books still add up | Step 3 |
-| D5 | What about the buyer's name on issued invoices | Keep it for as long as the law requires invoices to be kept. **Ask a lawyer** for the period in each country | Step 3 |
-| D6 | How long message texts are kept | 12 months by default, set by each company between 1 and 60 | Step 3 |
-| D7 | May a customer with open jobs or unpaid invoices be erased | No. Finish or cancel them first | Step 3 |
+| D4 | Erase customers or anonymise them. **Approved 2026-12-23** | Anonymise: names, contact details, texts, photos and signatures go; amounts, dates and numbers stay, so the books still add up | Step 3 |
+| D5 | What about the buyer's name on issued invoices. **Approved 2026-12-23** | Keep it for as long as the law requires invoices to be kept. The period is not known yet: **ask a lawyer** for each country. Until the owner gives it, the names are never removed | Step 3 |
+| D6 | How long message texts are kept. **Approved 2026-12-23** | 12 months by default, set by each company between 1 and 60 | Step 3 |
+| D7 | May a customer with open jobs or unpaid invoices be erased. **Approved 2026-12-23** | No. Finish or cancel them first | Step 3 |
 | D8 | Which Claude model | See below | Step 6 |
 | D9 | Monthly spending cap for AI | You choose the amount; it is set at Anthropic, outside Core Field | Step 6 |
 
@@ -150,11 +150,48 @@ The largest and riskiest step, because the same tables hold the books. Rows are 
 
 A test will list every text column in the database, so that a new one cannot be forgotten later.
 
+**Result (2026-12-23).** Built as described, in migration `018_erasure_retention.sql`, and tested. Good to know:
+
+- Only administrators can do this (`customer.erase`). The card is on the customer's page. The period for texts and the list of
+  all requests are under Settings, Privacy.
+- The list of every text column and what happens to it is `tests/support/erasure.ts`. A new text column fails the test until
+  somebody decides about it.
+- The database role that blanks texts, `cf_eraser`, can change no amount, tax, document number or due date. Nobody can sign in as it.
+  States change only where something was still waiting: a queued message fails, an open lead, request or proposal is closed.
+- Afterwards the customer is closed for good. The database refuses new work, messages and changes about them, also from a phone
+  that comes back later. Correcting an invoice they already have stays possible.
+- **Within an hour of the worker starting after 018, message texts and AI requests older than 12 months are removed** in every company that
+  has not chosen another period. There is no waiting time for this.
+
+How the decisions are read, where they leave room:
+
+| Question | Reading |
+| --- | --- |
+| What counts as open work? | Any job not done or cancelled, any draft invoice, and any issued invoice whose balance is not zero, in either direction |
+| What if new work arrives during the seven days? | The request is refused and has to be made again. It does not wait and then go ahead by surprise |
+| What does a hold do to a waiting request? | It cancels it. After the hold is lifted, erasing has to be requested again |
+| What stays on an issued invoice? | All of it: buyer, line texts, notes, and the reasons of its credit notes. It goes only once the years of D5 are set. **The product offers no way to set them**; that is done in the database after your decision |
+| What else about payments? | Amounts and dates stay. Payment references, refund texts and the reason for voiding go |
+| An enquiry that never became a customer? | It goes too if it has the same phone or email |
+| Exports? | All finished exports of the company expire, since any may contain the customer. They can be made again |
+
+What it does not do:
+
+- **Out of reach**, and shown to the administrator before asking: backups until they expire; a phone that is offline, for up to
+  7 days; messages at Meta and on the customer's own phone, and emails already sent; requests kept by Anthropic; files that
+  somebody has downloaded.
+- **Their name in somebody else's records is not found**, for example in a note about a neighbour. Other customers with the same
+  phone or email are counted and shown, not erased.
+- If the file storage keeps old versions of files, those have to be set to expire there. The development storage does not
+  show whether your production storage will.
+- A late delivery report from Meta can arrive after the erasure. It changes nothing and is deleted after 30 days.
+- Whether this is enough under the law of the UAE or India was not checked. It needs your lawyer.
+
 ### Step 4. Arabic review (requirement 3) — S to build, the review is yours
 
 | | |
 | --- | --- |
-| Today | 1,967 texts listed, none reviewed. The bot's replies, all emails and the words of the WhatsApp consent (`consentWording` in `packages/validation`) are missing from the list. Four of the six emails exist in English only: sign-up, invitation, password reset and SLA warning. Those go to staff, not to customers |
+| Today | 2,040 texts listed, none reviewed. The bot's replies, all emails and the words of the WhatsApp consent (`consentWording` in `packages/validation`) are missing from the list. Four of the six emails exist in English only: sign-up, invitation, password reset and SLA warning. Those go to staff, not to customers |
 | Build | Add bot replies and emails to [ARABIC_REVIEW.csv](ARABIC_REVIEW.csv), sorted by who reads them, with a short list of fixed terms. A script that applies the corrections. A test that fails if a text is missing from the list |
 | You | Name a native speaker who knows field service work |
 | Order | 1. Bot, customer emails, portal. 2. Invoices, tax and refunds. 3. The AI agreement and the opt-in wording. 4. The rest |

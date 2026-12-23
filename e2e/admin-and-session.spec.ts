@@ -103,7 +103,7 @@ test('a session survives a reload, and ends everywhere it should', async ({ page
 
   // A session ended by the company is noticed on the next request, and nothing stays on screen.
   await signIn(page, workspace, person.email);
-  await (await workspace.as(workspace.admin.email)).post(`/api/v1/users/${person.id}/deactivate`, {});
+  await workspace.owner.post(`/api/v1/users/${person.id}/deactivate`, {});
   await page.getByRole('navigation', { name: t('nav.main') }).getByRole('link', { name: t('nav.customers') }).click();
   await expect(page.getByText(t('auth.expired'))).toBeVisible();
   await expect(page.getByRole('navigation', { name: t('nav.main') })).toHaveCount(0);

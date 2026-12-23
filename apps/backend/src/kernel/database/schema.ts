@@ -1,6 +1,6 @@
 import type { StaffRole } from '@core-field/shared-types';
 import type {
-  AttachmentKind, BotState, ChannelStatus, ConsentPurpose, ConsentSource, ConsentStatus, ExportKind, ExportStatus, InvoiceDocument, InvoiceState, MessageDirection, MessageKind,
+  AttachmentKind, BotState, ChannelStatus, ConsentPurpose, ConsentSource, ConsentStatus, ErasureRefusal, ErasureStatus, ExportKind, ExportStatus, InvoiceDocument, InvoiceState, MessageDirection, MessageKind,
   MessageOrigin, MessageStatus, MovementReason, PaymentMethod, Priority, PurchaseOrderStatus, QuotationStatus, RequestableKind,
   ReservationStatus, ReviewReason, ReviewStatus, SlaStatus, SlaTarget, StockLocationKind, SuggestionKind, SuggestionStatus,
   SuggestionTarget, TicketStatus, WebhookEventStatus,
@@ -48,6 +48,9 @@ export interface Schema {
     cash_increment: Generated<string>;
     currency_display: Generated<'code' | 'symbol'>;
     document_details: string | null;
+    message_retention_months: Generated<number>;
+    /** Set by the product owner only (D5). Empty means that nothing is removed. */
+    invoice_buyer_years: ColumnType<number | null, never, never>;
     timezone: string;
     locale: Generated<string>;
     created_at: CreatedAt;
@@ -192,6 +195,8 @@ export interface Schema {
     lng: Decimal | null;
     notes: string | null;
     archived_at: Timestamp | null;
+    /** Written by erase_customer() only. */
+    erased_at: Computed<Date | null>;
     version: Version;
     created_by: string | null;
     created_at: CreatedAt;
@@ -1102,6 +1107,38 @@ export interface Schema {
     applied_at: Timestamp | null;
     result: ColumnType<unknown, string | null | undefined, string | null>;
     expires_at: Timestamp;
+    texts_removed_at: Computed<Date | null>;
     created_at: CreatedAt;
+  };
+  customer_holds: {
+    id: Generated<string>;
+    tenant_id: string;
+    customer_id: string;
+    reason: string;
+    placed_by: string;
+    placed_at: CreatedAt;
+    lifted_by: string | null;
+    lifted_at: Timestamp | null;
+  };
+  erasure_requests: {
+    id: Generated<string>;
+    tenant_id: string;
+    customer_id: string;
+    status: Generated<ErasureStatus>;
+    requested_by: string;
+    requested_at: CreatedAt;
+    /** Set by the database: seven days after the request. */
+    erase_after: Computed<Date>;
+    refusal: ErasureRefusal | null;
+    closed_by: string | null;
+    closed_at: Timestamp | null;
+    erased_at: Computed<Date | null>;
+    completed_at: Timestamp | null;
+  };
+  erasure_files: {
+    tenant_id: string;
+    request_id: string;
+    storage_key: string;
+    deleted_at: Timestamp | null;
   };
 }

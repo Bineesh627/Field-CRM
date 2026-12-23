@@ -83,6 +83,13 @@ export const AUDIT_ACTIONS = [
   'customer.contact_updated',
   'customer.location_added',
   'customer.location_updated',
+  'customer.erasure_requested',
+  'customer.erasure_cancelled',
+  'customer.erasure_refused',
+  'customer.erased',
+  'customer.hold_placed',
+  'customer.hold_lifted',
+  'texts.expired',
   'asset.created',
   'asset.updated',
   'asset.archived',
@@ -376,6 +383,13 @@ export function consentWording(purpose: ConsentPurpose, language: 'en' | 'ar', c
   }
   return `I agree that ${company} may send me WhatsApp messages ${purpose === 'service' ? 'about my requests, jobs, appointments, quotations and invoices' : 'with offers and news'}. I can stop them at any time by sending STOP.`;
 }
+
+/** Erasing customers and removing old texts (decisions D4 to D7). The database holds the same rules. */
+export const ERASURE_WAIT_DAYS = 7;
+export const MIN_RETENTION_MONTHS = 1;
+export const MAX_RETENTION_MONTHS = 60;
+export type ErasureStatus = 'waiting' | 'cancelled' | 'refused' | 'erasing' | 'completed';
+export type ErasureRefusal = 'open_work' | 'on_hold';
 
 /** AI (Phase 7). None of these can approve, issue, pay, move stock or change a job's status. */
 export const SUGGESTION_KINDS = [

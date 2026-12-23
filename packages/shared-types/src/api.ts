@@ -58,6 +58,10 @@ export interface TenantSettings {
   timezone: string;
   locale: string;
   documentDetails: string | null;
+  /** How long texts of messages and AI requests are kept. */
+  messageRetentionMonths: number;
+  /** How long invoices of erased customers keep the buyer. Null: until the product owner has set it. */
+  invoiceBuyerYears: number | null;
 }
 
 export interface TaxRate {

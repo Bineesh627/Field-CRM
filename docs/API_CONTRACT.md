@@ -284,6 +284,10 @@ need an `Idempotency-Key`, except the two `PUT`s. Flag Ver needs the version tha
 | `PUT /api/v1/conversations/:id/customer`; `POST /:id/done` | `message.send` | |
 | `GET /api/v1/messages?contactId=` or `?customerId=` | `message.view` | A customer's history over all their numbers |
 | `POST /api/v1/messages`; `POST /:id/retry` | `message.send` | I. Puts it in the queue; the worker sends |
+| `GET /api/v1/customers/:id/erasure` | `customer.erase` | What goes, what stays, what is still open, the newest request and the hold |
+| `POST /api/v1/customers/:id/erasure`; `POST …/erasure/cancel` | `customer.erase` | I. The worker carries it out seven days later |
+| `POST /api/v1/customers/:id/hold` with `reason`; `POST …/hold/lift` | `customer.erase` | I. Placing a hold cancels a waiting request |
+| `GET /api/v1/erasures` | `customer.erase` | Every request of the company, newest first |
 | `GET /api/v1/ai/settings`; `PUT` | Signed in; `settings.manage` | |
 | `POST /api/v1/ai/requests`; `GET` | Depends on the kind, see RBAC_MATRIX.md | I. Answers 202; the worker asks the model |
 | `GET /api/v1/ai/suggestions` | Depends on the kind | `?status=&kind=&targetId=` |
@@ -293,10 +297,12 @@ need an `Idempotency-Key`, except the two `PUT`s. Flag Ver needs the version tha
   `TEMPLATE_NEEDED`, `TEMPLATE_NOT_USABLE`, `CONTACT_OPTED_OUT`, `PHONE_NOT_INTERNATIONAL`,
   `NUMBER_OF_ANOTHER_CUSTOMER`, `NOT_FAILED`, `ALREADY_RETRIED`, `AI_DISABLED`, `AI_LIMIT_REACHED` (429),
   `CONSENT_MISSING`, `CONSENT_WITHDRAWN`, `CONSENT_INVALID`, `CONSENT_OUTDATED`, `NUMBER_NOT_YOURS`,
-  `ALREADY_ASKED`, `LEAD_CLOSED`, `SUGGESTION_STALE`, `SUGGESTION_EXPIRED`, `ALREADY_DECIDED`.
+  `CUSTOMER_ERASED`, `CUSTOMER_HAS_OPEN_WORK`, `CUSTOMER_ON_HOLD`, `ERASURE_REQUESTED`, `NO_ERASURE_WAITING`,
+  `ALREADY_ON_HOLD`, `NOT_ON_HOLD`, `ALREADY_ASKED`, `LEAD_CLOSED`, `SUGGESTION_STALE`, `SUGGESTION_EXPIRED`, `ALREADY_DECIDED`.
 - A failed message has an `errorCode`: Meta's own as `META_<code>`, or `OUTCOME_UNKNOWN`, `CONTACT_OPTED_OUT`,
   `CHANNEL_DISABLED`, `NOT_REACHED`, or the reason why it was no longer allowed when its turn came: `TEMPLATE_NEEDED`,
-  `TEMPLATE_NOT_USABLE`, `CONSENT_MISSING`, `CONSENT_WITHDRAWN`, `CONSENT_INVALID`.
+  `TEMPLATE_NOT_USABLE`, `CONSENT_MISSING`, `CONSENT_WITHDRAWN`, `CONSENT_INVALID`, `CUSTOMER_ERASED`.
+- `PATCH /api/v1/settings` takes `messageRetentionMonths` (1 to 60). `invoiceBuyerYears` is shown and cannot be set.
 
 ## 4. Uploads
 

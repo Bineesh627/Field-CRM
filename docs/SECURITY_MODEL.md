@@ -213,6 +213,9 @@ Status: **requirements and plan**. No control is implemented yet. Source: Revisi
   already on its way. The history is append-only, also for the application's login.
 - **The portal** reaches the WhatsApp contacts and consents of its own customer and no others. Messages and the company's
   numbers stay closed; `company_uses_whatsapp()` tells it yes or no and nothing else.
+- **Erasing** is done by two database functions that run as `cf_eraser`. It has no login and no right to change an amount, a tax,
+  a document number or a due date. Only the worker can call them, and the seven days and the order of the steps are kept by a trigger.
+  Rows in the audit log about the customer lose their texts, and keep who did what and when.
 - **The model's answer** has to match a strict schema, name only sources it was given, and hold no phone number,
   email or link. Otherwise it is discarded.
 - **What accepting can do** is a closed list in `kinds.ts`: score a lead, add a note, plan a follow-up, create a
@@ -224,4 +227,5 @@ Status: **requirements and plan**. No control is implemented yet. Source: Revisi
 
 ## 6. Still to be decided
 
-PO-14 to PO-17 (sign-in, MFA, signup, permissions), PO-06 and PO-07 (offline retention, GPS), PO-28 and PO-29 (operator access, retention and residency).
+PO-14 to PO-17 (sign-in, MFA, signup, permissions), PO-06 and PO-07 (offline retention, GPS), PO-28 and PO-29 (operator access, residency, and how long the law wants
+invoices kept whole). Backups have to expire as well, or an erased customer lives on in them.

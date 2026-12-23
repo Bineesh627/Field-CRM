@@ -238,6 +238,10 @@ async function fillFieldTables(tenant: TestTenant): Promise<void> {
   await api.query(
     `INSERT INTO sync_review_files (tenant_id,id,review_id,kind,mime_type,size_bytes,sha256,storage_key,captured_at)
      VALUES ($1,gen_random_uuid(),$2,'before','image/jpeg',1,repeat('a',64),'k',now())`, [t, review]);
+
+  await api.query(`INSERT INTO customer_holds (tenant_id,customer_id,reason,placed_by) VALUES ($1,$2,'r',$3)`, [t, customer, tenant.adminId]);
+  const leaving = await one(`INSERT INTO customers (tenant_id,name) VALUES ($1,'D') RETURNING id`, [t]);
+  await api.query(`INSERT INTO erasure_requests (tenant_id,customer_id,requested_by) VALUES ($1,$2,$3)`, [t, leaving, tenant.adminId]);
 }
 
 beforeAll(async () => {
@@ -247,6 +251,10 @@ beforeAll(async () => {
   api = await connect(inject('database').apiUrl);
   await fillRemainingTables(a);
   await fillRemainingTables(b);
+  // Only the erasing function writes these.
+  const admin = await connect(inject('database').adminUrl);
+  await admin.query(`INSERT INTO erasure_files (tenant_id,request_id,storage_key) SELECT tenant_id, id, 'k' FROM erasure_requests WHERE tenant_id = ANY ($1)`, [[a.id, b.id]]);
+  await admin.end();
   const { rows } = await api.query<{ name: string }>(
     `SELECT c.relname AS name FROM pg_class c JOIN pg_attribute x ON x.attrelid = c.oid
      WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND x.attname = 'tenant_id'
@@ -487,6 +495,12 @@ describe('row-level security under the API login', () => {
         'DELETE FROM tax_approvals',
         `UPDATE tax_approvals SET country = 'IN'`,
         `UPDATE ai_suggestions SET confidence = 0`,
+        `UPDATE customer_holds SET reason = 'other'`,
+        'DELETE FROM customer_holds',
+        'DELETE FROM erasure_requests',
+        `UPDATE erasure_requests SET erase_after = now()`,
+        `UPDATE customers SET erased_at = now()`,
+        `UPDATE tenants SET invoice_buyer_years = 1`,
       ]) {
         expect(await sqlState(api, statement), statement).toBe(INSUFFICIENT_PRIVILEGE);
       }

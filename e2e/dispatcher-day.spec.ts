@@ -144,7 +144,7 @@ for (const language of ['en', 'ar'] as const) {
       expect(problems).toEqual([]);
 
       // The books agree with the screen.
-      const record = await (await workspace.as(workspace.admin.email)).get<{
+      const record = await workspace.owner.get<{
         items: Array<{ exception: string | null; assignments: Array<{ userId: string }> }>;
       }>('/api/v1/jobs?sort=number&order=asc');
       expect(record.items.map((job) => job.assignments.map((a) => a.userId))).toEqual([[second.id], [second.id]]);

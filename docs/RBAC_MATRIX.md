@@ -83,6 +83,7 @@ Cells: `all`, `asg` (assigned records), `own` (own records), `-`. A **●** mark
 | `customer.view`, `asset.view` | all | all | all | all | asg | asg | all | - |
 | `customer.edit`, `asset.edit` | all | - | all | all | - | asg | - | - |
 | `customer.archive`, `asset.archive` | all | - | - | - | - | - | - | - |
+| `customer.erase` | all | - | - | - | - | - | - | - |
 | `job.view` | all | all | all | all | asg | asg | all | all |
 | `job.create` | all | all | all | all | - | - | - | - |
 | `job.edit` | all | all | all | - | - | - | - | - |

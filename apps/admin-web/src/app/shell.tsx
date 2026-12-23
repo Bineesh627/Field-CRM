@@ -125,6 +125,7 @@ const SCREENS: Screen[] = [
   { path: '/settings', permission: 'settings.manage', element: <Settings section="company" /> },
   { path: '/settings/tax', permission: 'settings.manage', element: <Settings section="tax" /> },
   { path: '/settings/localization', permission: 'settings.manage', element: <Settings section="localization" /> },
+  { path: '/settings/privacy', permission: 'settings.manage', element: <Settings section="privacy" /> },
   { path: '/settings/whatsapp', permission: 'settings.manage', element: <WhatsAppSettings /> },
   { path: '/settings/ai', permission: 'settings.manage', element: <AiSettingsPage /> },
   { path: '/audit', permission: 'audit.view', element: <AuditHistory /> },

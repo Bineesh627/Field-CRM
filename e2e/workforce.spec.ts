@@ -17,7 +17,7 @@ for (const language of ['en', 'ar'] as const satisfies readonly Language[]) {
       workspace = await createWorkspace(`team-${language}`);
       dispatcher = await workspace.invite('Dana Dispatch', ['dispatcher']);
       tech = await workspace.invite('Faisal Tech', ['field_worker']);
-      const admin = await workspace.as(workspace.admin.email);
+      const admin = workspace.owner;
       const customer = await admin.post<{ id: string }>('/api/v1/customers', { name: 'Creek Villas' });
       const types = await admin.get<Array<{ id: string }>>('/api/v1/job-types');
       jobNumber = (await admin.post<{ number: string }>('/api/v1/jobs', { customerId: customer.id, jobTypeId: types[0]!.id })).number;
@@ -106,7 +106,7 @@ test('the map suggests a shorter visit order and changes no booking', async ({ p
   const t = words('en');
   const workspace = await createWorkspace('route');
   const tech = await workspace.invite('Faisal Tech', ['field_worker']);
-  const admin = await workspace.as(workspace.admin.email);
+  const admin = workspace.owner;
   const types = await admin.get<Array<{ id: string }>>('/api/v1/job-types');
   // Booked west, far east, then back to the middle.
   for (const [hour, lng] of [[5, 55.0], [7, 55.4], [9, 55.2]] as const) {

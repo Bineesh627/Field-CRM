@@ -43,6 +43,8 @@ export interface Workspace {
   url: string;
   admin: Staff;
   /** A request to the API on this workspace's host, signed in as the given person. */
+  /** The administrator, signed in already. The app allows 50 sign-ins in 15 minutes from one address, for the whole run. */
+  owner: Caller;
   as: (email: string) => Promise<Caller>;
   invite: (name: string, roles: string[]) => Promise<Staff>;
 }
@@ -104,7 +106,7 @@ export async function createWorkspace(prefix: string): Promise<Workspace> {
     return { id: created.id, name, email: address };
   }
 
-  return { slug, url: origin(slug), admin: { id: me.user.id, name: me.user.name, email }, as, invite };
+  return { slug, url: origin(slug), admin: { id: me.user.id, name: me.user.name, email }, owner, as, invite };
 }
 
 /** Signs in through the screen, choosing the language there as a person would. */

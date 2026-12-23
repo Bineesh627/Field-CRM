@@ -141,6 +141,13 @@ The architecture defines 52 tables. "Phase" is when the table is first needed.
 > follows the history. Linking a number to another customer, or changing it, ends the consent. Contacts that had sent STOP
 > are carried over as withdrawn, and nobody as having agreed.
 
+> **Deletion and retention (2026-12-23):** `018_erasure_retention.sql` adds `customer_holds`, `erasure_requests`,
+> `erasure_files`, `customers.erased_at`, `ai_suggestions.texts_removed_at` and two settings on `tenants`. The functions
+> `erase_customer` and `expire_texts` belong to `cf_eraser`, a role without login that holds UPDATE on listed columns only;
+> `db:check` compares them with the list in `checks.ts`. Only `cf_worker` may call the functions. The triggers that keep records
+> unchanged make an exception for this role and nobody else. Triggers refuse new rows about an erased customer.
+> **From the first hourly clean-up after applying 018, message texts older than 12 months are removed.**
+
 | Table | Purpose | Phase | Must change before migration |
 | --- | --- | --- | --- |
 | `whatsapp_channels`, `webhook_events` | Channel mapping, raw events | 7 | Unknown channels and credentials undefined (G-25) |

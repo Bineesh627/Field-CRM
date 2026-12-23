@@ -3,6 +3,7 @@ import type { HeldOperation, Page, SyncReview, SyncReviewDetail } from '@core-fi
 import { sql } from 'kysely';
 import type { Principal } from '../../kernel/auth/principal.js';
 import { Database, type Tx } from '../../kernel/database/database.js';
+import { assertNotErased } from '../../kernel/erasure.js';
 import { AppError, invalid, notFound, versionConflict } from '../../kernel/errors.js';
 import { canonicalJson } from '../../kernel/idempotency.js';
 import { pageBounds, toPage } from '../../kernel/paging.js';
@@ -80,11 +81,14 @@ export class ReviewsService {
   async upload(
     staff: Principal, reviewId: string, fileId: string, body: unknown, contentType: string | undefined,
   ): Promise<{ id: string; stored: true }> {
-    const file = await this.db.withTenant(staff.tenantId, (tx) =>
-      tx.selectFrom('sync_review_files').innerJoin('sync_reviews', 'sync_reviews.id', 'sync_review_files.review_id')
-        .select(['size_bytes', 'mime_type', 'sha256', 'storage_key', 'stored_at'])
+    const file = await this.db.withTenant(staff.tenantId, async (tx) => {
+      const found = await tx.selectFrom('sync_review_files').innerJoin('sync_reviews', 'sync_reviews.id', 'sync_review_files.review_id')
+        .select(['size_bytes', 'mime_type', 'sha256', 'storage_key', 'stored_at', 'job_id'])
         .where('sync_review_files.id', '=', fileId).where('sync_reviews.id', '=', reviewId)
-        .where('sync_reviews.submitted_by', '=', staff.userId).executeTakeFirst());
+        .where('sync_reviews.submitted_by', '=', staff.userId).executeTakeFirst();
+      if (found) await assertNotErased(tx, found.job_id);
+      return found;
+    });
     if (!file) throw notFound();
     assertUpload(body, contentType, file);
     if (!file.stored_at) {
@@ -97,9 +101,13 @@ export class ReviewsService {
   }
 
   async download(staff: Principal, reviewId: string, fileId: string) {
-    const file = await this.db.withTenant(staff.tenantId, (tx) =>
-      tx.selectFrom('sync_review_files').select(['mime_type', 'storage_key', 'stored_at'])
-        .where('id', '=', fileId).where('review_id', '=', reviewId).executeTakeFirst());
+    const file = await this.db.withTenant(staff.tenantId, async (tx) => {
+      const found = await tx.selectFrom('sync_review_files').innerJoin('sync_reviews', 'sync_reviews.id', 'sync_review_files.review_id')
+        .select(['mime_type', 'storage_key', 'stored_at', 'job_id'])
+        .where('sync_review_files.id', '=', fileId).where('review_id', '=', reviewId).executeTakeFirst();
+      if (found) await assertNotErased(tx, found.job_id);
+      return found;
+    });
     if (!file?.stored_at) throw notFound();
     return { id: fileId, type: file.mime_type, body: await this.storage.get(file.storage_key) };
   }

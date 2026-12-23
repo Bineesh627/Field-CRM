@@ -2,7 +2,7 @@
 import type {
   ExceptionKind, ExtraWorkStatus, FieldType, LeadStatus, Priority, RequiredField, StatusCategory,
   TransitionPermission, ShiftType, LeaveType, LeaveStatus, AttachmentKind, OperationType,
-  ReviewReason, ReviewStatus,
+  ReviewReason, ReviewStatus, ErasureRefusal, ErasureStatus,
 } from '@core-field/validation';
 
 export interface Lead {
@@ -44,8 +44,38 @@ export interface Customer {
   lng: number | null;
   notes: string | null;
   archived: boolean;
+  /** Their details have been removed for good. */
+  erased: boolean;
   version: number;
   createdAt: string;
+}
+
+export interface ErasureRequest {
+  id: string;
+  customerId: string;
+  customerName: string;
+  status: ErasureStatus;
+  requestedBy: string;
+  requestedAt: string;
+  eraseAfter: string;
+  refusal: ErasureRefusal | null;
+  closedBy: string | null;
+  closedAt: string | null;
+  erasedAt: string | null;
+  completedAt: string | null;
+}
+
+/** What erasing a customer would do, and how far it is. */
+export interface CustomerErasure {
+  erased: boolean;
+  request: ErasureRequest | null;
+  hold: { reason: string; placedBy: string; placedAt: string } | null;
+  openJobs: number;
+  unsettledInvoices: number;
+  goes: { contacts: number; locations: number; files: number; messages: number; requests: number; leads: number };
+  stays: { jobs: number; quotations: number; invoices: number; payments: number; contracts: number };
+  /** Other customers with the same phone or email. They are not erased with this one. */
+  sameDetails: number;
 }
 
 export interface Contact {

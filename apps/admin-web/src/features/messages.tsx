@@ -200,7 +200,7 @@ function Compose({ to, freeUntil, onSent }: { to: Recipient; freeUntil: string |
 }
 
 /** On the customer's page: everything ever said with them, whichever number they used. */
-export function MessageHistoryCard({ customerId }: { customerId: string }) {
+export function MessageHistoryCard({ customerId, closed = false }: { customerId: string; closed?: boolean }) {
   const { t } = useI18n();
   const { can } = useSession();
   const [writing, setWriting] = useState(false);
@@ -210,7 +210,7 @@ export function MessageHistoryCard({ customerId }: { customerId: string }) {
     <Card title={t('messages.history')} actions={
       <>
         {newest && <Link to={`/messages/${newest.contactId}`}>{t('common.open')}</Link>}
-        {can('message.send') && !newest && <Button variant="secondary" onClick={() => setWriting(true)}>{t('messages.write')}</Button>}
+        {can('message.send') && !newest && !closed && <Button variant="secondary" onClick={() => setWriting(true)}>{t('messages.write')}</Button>}
       </>
     }>
       <Loaded query={messages}>{(page) => <Thread messages={page.items} />}</Loaded>

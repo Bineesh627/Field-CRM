@@ -218,6 +218,7 @@ export const MESSAGES = {
   'conflict.LOCATION_ARCHIVED': ['Your van is no longer in use for stock. Ask the office.', 'لم تعد مركبتك مستخدمة للمخزون. تواصل مع المكتب.'],
   'conflict.NOT_FOUND': ['The office no longer has this. Ask them about it.', 'لم يعد هذا موجودًا لدى المكتب. استفسر منه.'],
   'conflict.FORBIDDEN': ['You may no longer do this. Ask the office.', 'لم يعد مسموحًا لك بذلك. تواصل مع المكتب.'],
+  'conflict.CUSTOMER_ERASED': ['This customer’s data has been erased. Discard this work, or ask the office.', 'مُحيت بيانات هذا العميل. تجاهل هذا العمل أو تواصل مع المكتب.'],
   'conflict.UPLOAD_REJECTED': ['The file kept arriving damaged.', 'وصل الملف تالفاً عدة مرات.'],
   'conflict.FILE_LOST': ['The file can no longer be read on this phone.', 'لم يعد بالإمكان قراءة الملف على هذا الهاتف.'],
 

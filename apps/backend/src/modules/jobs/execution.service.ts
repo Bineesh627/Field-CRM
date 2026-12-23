@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { sha256 } from '../../kernel/auth/crypto.js';
 import type { Principal } from '../../kernel/auth/principal.js';
 import { Database, type Tx } from '../../kernel/database/database.js';
+import { assertNotErased } from '../../kernel/erasure.js';
 import { AppError, invalid, notFound, versionConflict } from '../../kernel/errors.js';
 import { canonicalJson } from '../../kernel/idempotency.js';
 import { Storage } from '../../kernel/storage.js';
@@ -150,6 +151,7 @@ export class ExecutionService {
     await this.db.withTenant(staff.tenantId, async (tx) => {
       const job = await findJob(tx, staff, attachment.job_id, 'execution.edit');
       if (job.status.category === 'cancelled') assertOpen(job);
+      await assertNotErased(tx, attachment.job_id);
     });
     await this.storage.put(attachment.storage_key, body, attachment.mime_type);
 
@@ -174,7 +176,11 @@ export class ExecutionService {
   }
 
   async download(staff: Principal, id: string) {
-    const attachment = await this.db.withTenant(staff.tenantId, (tx) => this.find(tx, staff, id, 'execution.view'));
+    const attachment = await this.db.withTenant(staff.tenantId, async (tx) => {
+      const found = await this.find(tx, staff, id, 'execution.view');
+      await assertNotErased(tx, found.job_id);
+      return found;
+    });
     if (attachment.upload_state !== 'stored') throw notFound();
     return { body: await this.storage.get(attachment.storage_key), type: attachment.mime_type, id };
   }

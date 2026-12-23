@@ -1,5 +1,5 @@
 import type { TaxRate, TenantSettings } from '@core-field/shared-types';
-import { MAX_TAX_COMPONENTS } from '@core-field/validation';
+import { MAX_RETENTION_MONTHS, MAX_TAX_COMPONENTS, MIN_RETENTION_MONTHS } from '@core-field/validation';
 import { useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { commands, useReminderRules, useSettings, useTaxRates, useWrite } from '../api/resources.js';
@@ -8,9 +8,10 @@ import { useI18n } from '../i18n/index.js';
 import {
   ActionForm, Badge, Button, Card, Checkbox, DataTable, ErrorNote, Field, Loaded, Ltr, PageHeader, Select, Tabs, TextArea,
 } from '../ui/index.js';
+import { ErasureList } from './erasure.js';
 import { TaxApprovalCard } from './tax-approval.js';
 
-type Section = 'company' | 'tax' | 'localization';
+type Section = 'company' | 'tax' | 'localization' | 'privacy';
 
 export function SettingsTabs() {
   const { t } = useI18n();
@@ -19,7 +20,7 @@ export function SettingsTabs() {
   return (
     <Tabs label={t('nav.settings')} tabs={[
       tab('/settings', 'settings.company'), tab('/settings/tax', 'settings.tax'), tab('/settings/localization', 'settings.localization'),
-      tab('/settings/whatsapp', 'settings.whatsapp'), tab('/settings/ai', 'settings.ai'),
+      tab('/settings/privacy', 'settings.privacy'), tab('/settings/whatsapp', 'settings.whatsapp'), tab('/settings/ai', 'settings.ai'),
     ]} />
   );
 }
@@ -33,6 +34,7 @@ export function Settings({ section }: { section: Section }) {
       <SettingsTabs />
       <Loaded query={settings}>{(data) => <SettingsForm key={section} section={section} settings={data} />}</Loaded>
       {section === 'tax' && <><TaxRates /><TaxApprovalCard /><ReminderRules /></>}
+      {section === 'privacy' && <ErasureList />}
     </>
   );
 }
@@ -41,6 +43,7 @@ const KEYS: Record<Section, Array<keyof TenantSettings>> = {
   company: ['name', 'documentDetails'],
   tax: ['currency', 'currencyDecimals', 'currencyDisplay', 'priceIncludesTax', 'roundingMode', 'roundingLevel', 'cashIncrement'],
   localization: ['timezone', 'locale'],
+  privacy: ['messageRetentionMonths'],
 };
 
 function SettingsForm({ section, settings }: { section: Section; settings: TenantSettings }) {
@@ -92,6 +95,13 @@ function SettingsForm({ section, settings }: { section: Section; settings: Tenan
               options={[...new Set([form.timezone, ...Intl.supportedValuesOf('timeZone')])].map((z) => [z, z])} />
             <Field label={t('settings.locale')} dir="ltr" required pattern="[a-z]{2}(-[A-Z]{2})?" value={form.locale} onChange={(e) => set('locale', e.target.value)} />
             <p className="hint">{t('settings.preview')}: <Preview timezone={form.timezone} locale={form.locale} /></p>
+          </>
+        )}
+        {section === 'privacy' && (
+          <>
+            <Field label={t('settings.retention')} hint={t('settings.retentionHint')} type="number" min={MIN_RETENTION_MONTHS} max={MAX_RETENTION_MONTHS} step={1} required
+              value={form.messageRetentionMonths} onChange={(e) => set('messageRetentionMonths', Number(e.target.value))} />
+            <p className="hint">{form.invoiceBuyerYears === null ? t('erasure.buyerKept') : t('erasure.buyerYears', { years: form.invoiceBuyerYears })}</p>
           </>
         )}
       </ActionForm>

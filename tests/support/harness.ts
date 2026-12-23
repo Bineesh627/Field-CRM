@@ -11,6 +11,7 @@ import { configureApp } from '../../apps/backend/src/app.setup.js';
 import { type Config, loadConfig } from '../../apps/backend/src/kernel/config.js';
 import { Database } from '../../apps/backend/src/kernel/database/database.js';
 import { RedisService } from '../../apps/backend/src/kernel/redis.js';
+import { Storage } from '../../apps/backend/src/kernel/storage.js';
 import type { AiModel } from '../../apps/backend/src/modules/ai/model.js';
 import { MetaProvider } from '../../apps/backend/src/modules/whatsapp/meta.provider.js';
 import { type Mail, MAILER, type Mailer } from '../../apps/backend/src/modules/notifications/mailer.js';
@@ -84,7 +85,7 @@ export async function startApp(overrides: Record<string, string> = {}) {
   const aiDb = new Database({ ...config, DATABASE_URL: database.aiUrl });
   /** What the worker process works with. A test puts its own model in. */
   const worker: WorkerDeps = {
-    config, db: workerDb, mailer, redis: app.get(RedisService), whatsapp: new MetaProvider(config), aiDb, model: null as AiModel | null,
+    config, db: workerDb, mailer, storage: app.get(Storage), redis: app.get(RedisService), whatsapp: new MetaProvider(config), aiDb, model: null as AiModel | null,
   };
   const http = () => request(app.getHttpServer());
 

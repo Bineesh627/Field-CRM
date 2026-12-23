@@ -1,5 +1,6 @@
 import {
   CreateBucketCommand,
+  DeleteObjectCommand,
   GetObjectCommand,
   HeadBucketCommand,
   PutObjectCommand,
@@ -46,6 +47,13 @@ export class Storage implements OnModuleDestroy {
   async get(key: string): Promise<Buffer> {
     const result = await this.require().send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
     return Buffer.from(await result.Body!.transformToByteArray());
+  }
+
+  /** Safe to repeat: what is not there is gone already. */
+  async delete(key: string): Promise<void> {
+    await this.require().send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key })).catch((e: Error) => {
+      if (!['NoSuchBucket', 'NoSuchKey', 'NotFound'].includes(e.name)) throw e;
+    });
   }
 
   onModuleDestroy(): void {

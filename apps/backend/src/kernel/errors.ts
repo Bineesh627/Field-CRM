@@ -60,6 +60,10 @@ const DATABASE_ERRORS: Record<string, [number, string, string]> = {
   // Migration 017.
   CF009: [409, 'CONSENT_MISSING', 'This WhatsApp message may not be sent: consent is missing or withdrawn, or a template is needed.'],
   CF010: [409, 'CONSENT_OUTDATED', 'This person has withdrawn their consent since then. Newer consent is needed.'],
+  // Migration 018.
+  CF011: [409, 'CUSTOMER_ERASED', 'This customer has been erased. Nothing can be added or changed.'],
+  CF012: [409, 'CUSTOMER_HAS_OPEN_WORK', 'Finish or cancel the open jobs and settle the invoices of this customer first.'],
+  CF013: [409, 'CUSTOMER_ON_HOLD', 'This customer is on hold. Lift the hold first.'],
 };
 
 @Catch()

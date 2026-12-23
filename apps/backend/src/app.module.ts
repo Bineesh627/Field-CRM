@@ -20,6 +20,7 @@ import { InventoryModule } from './modules/inventory/inventory.module.js';
 import { JobsModule } from './modules/jobs/jobs.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { PortalModule } from './modules/portal/portal.module.js';
+import { PrivacyModule } from './modules/privacy/privacy.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
 import { SlaModule } from './modules/sla/sla.module.js';
 import { SyncModule } from './modules/sync/sync.module.js';
@@ -59,6 +60,7 @@ export class AppModule {
         PortalModule,
         WhatsAppModule,
         AiModule,
+        PrivacyModule,
       ],
       controllers: [HealthController],
       providers: [

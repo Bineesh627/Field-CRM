@@ -93,7 +93,7 @@ async function sign(page: Page): Promise<void> {
 test.beforeAll(async () => {
   workspace = await createWorkspace('field');
   worker = await workspace.invite('Faisal Tech', ['field_worker']);
-  admin = await workspace.as(workspace.admin.email);
+  admin = workspace.owner;
   customerId = (await admin.post<{ id: string }>('/api/v1/customers', { name: 'Harbour Offices', phone: '+971500000003' })).id;
   const asset = await admin.post<{ id: string; code: string }>('/api/v1/assets', { customerId, name: 'Rooftop unit' });
   assetId = asset.id;

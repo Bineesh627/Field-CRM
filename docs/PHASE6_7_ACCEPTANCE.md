@@ -110,7 +110,7 @@ worked out a date in UTC instead of the company's time zone. The test was correc
 | 9 | 7 | When the rules speak up | SLA at 75% of the time; a lead after three quiet days |
 | 10 | 7 | Should reminders, portal links and SLA warnings also go by WhatsApp | Email only |
 | 11 | 7 | How customers agree to be written to, and who records it | Not recorded, see section 6 |
-| 12 | Both | How long messages and customer data are kept, and how they are deleted on request (PO-29) | Kept without limit |
+| 12 | Both | How long messages and customer data are kept, and how they are deleted on request (PO-29) | Message texts for 12 months unless a company chooses otherwise; customers are erased on request (D4 to D7). **Still open: for how many years the law wants the buyer kept on invoices** |
 
 ## 5. Real integration tests to do
 
@@ -215,7 +215,7 @@ notes and refunds, subject to these conditions.
 | # | Requirement | State on 2026-12-23 |
 | --- | --- | --- |
 | 1 | WhatsApp opt-in recording, with source and timestamp | **Built** as step 2 of the plan; CI passed in run 51197337930. Consent to service messages and to marketing is separate, with source, time, number and history, and the database refuses what has none. Not yet tried with real messages; the wording awaits a lawyer and the Arabic review |
-| 2 | Deletion of personal data, and message retention | Not built. Messages are kept without limit |
+| 2 | Deletion of personal data, and message retention | **Built** as step 3 of the plan and tested on this machine; not yet pushed, so not yet through CI. Administrators can erase a customer after seven days; message texts are kept for 12 months unless the company chooses otherwise. Buyers on issued invoices stay until the legal period is known. Backups, offline phones, Meta and Anthropic are out of reach |
 | 3 | Arabic review, including bot replies and customer emails | Not started. Those two are not in the review list |
 | 4 | Real Meta integration: registration, webhook subscription, templates, delivery | Not tried. Registration is missing |
 | 5 | Real Anthropic integration, and consent for customer data | Not tried. A company agrees once; a single customer's objection cannot be recorded |
